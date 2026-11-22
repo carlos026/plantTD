@@ -87,6 +87,22 @@ var MapRenderer = (function () {
             light: { x: 0.3, y: -0.2, r: 0.9, color: 'rgba(255, 255, 255, 0.18)' },
             vignette: 'rgba(30, 70, 110, 0.35)',
             spawn: '#3fa9ff', goal: '#ff4d6a'
+        },
+        7: { // Tropical Rainforest — dense jungle (decoGap 0 packs the decorations tightly)
+            ground: '#14451a', patches: ['#1e5c22', '#0e3412', '#27702a', '#1a5020'],
+            speck: 'rgba(190, 255, 150, 0.10)', blade: 'rgba(110, 210, 80, 0.45)', blades: 900,
+            groundExtra: 'leafLitter',
+            road: '#8f6a3e', roadEdge: '#3d2a14', roadTexture: 'mudRoots',
+            deco: ['jungleTree', 'jungleTree', 'palm', 'fern', 'fern', 'flower', 'bush', 'rock'],
+            decoCount: 260, decoGap: 0,
+            c: { canopy: '#1f6b2a', canopyDark: '#134a1c', canopyHi: '#3f9a3c', trunk: '#4a3220',
+                 frond: '#2f8a34', frondHi: '#6cc04a', fern: '#2f8f3a', nut: '#5a3a1c',
+                 flower: '#ff5a4d', flowerAlt: '#ffd24d',
+                 bush: '#17592a', rock: '#4a5a45', rockHi: '#6f8268' },
+            particles: { color: '#fff0a0', count: 55, glow: 5 },
+            light: { x: 0.85, y: -0.15, r: 0.8, color: 'rgba(255, 240, 150, 0.14)' },
+            vignette: 'rgba(0, 25, 5, 0.55)',
+            spawn: '#ffd24d', goal: '#ff4d6a'
         }
     };
 
@@ -158,8 +174,8 @@ var MapRenderer = (function () {
                 if (deg <= 1) endpoints.push({ x: x2, y: y2 });
             }
         }
-        // Minions spawn at the top-left tile; every other dead end is a goal
-        var spawn = { x: 0, y: 0 };
+        // Minions spawn at the map's start tile (top-left by default); every other dead end is a goal
+        var spawn = getMapStart(level);
         var goals = endpoints.filter(function (e) { return e.x !== spawn.x || e.y !== spawn.y; });
 
         // Road segments between centers of adjacent road tiles
@@ -316,6 +332,25 @@ var MapRenderer = (function () {
             ctx.beginPath();
             for (var i = 0; i < 70; i++) randomWalk(ctx, rng, rng() * W, rng() * H, 3 + rng() * 5, 7);
             ctx.stroke();
+        },
+        leafLitter: function (ctx, th, rng, W, H) {
+            // damp, mossy shade between the trees
+            for (var i = 0; i < 30; i++) {
+                var x = rng() * W, y = rng() * H, r = 18 + rng() * 40;
+                var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+                g.addColorStop(0, 'rgba(5, 30, 10, 0.45)');
+                g.addColorStop(1, 'rgba(5, 30, 10, 0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(x - r, y - r, r * 2, r * 2);
+            }
+            // fallen leaves
+            var leaves = ['rgba(150, 110, 40, 0.40)', 'rgba(190, 140, 50, 0.35)', 'rgba(90, 60, 25, 0.40)', 'rgba(120, 170, 50, 0.35)'];
+            for (var l = 0; l < 320; l++) {
+                ctx.fillStyle = pick(rng, leaves);
+                ctx.beginPath();
+                ctx.ellipse(rng() * W, rng() * H, 1.6 + rng() * 1.4, 0.8 + rng() * 0.6, rng() * Math.PI, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
     };
 
@@ -371,6 +406,32 @@ var MapRenderer = (function () {
                 if (vertical) { ctx.fillRect(px + 2, py + 2, 1, 1); ctx.fillRect(px + T - 3, py + 2, 1, 1); }
                 else          { ctx.fillRect(px + 2, py + 2, 1, 1); ctx.fillRect(px + 2, py + T - 3, 1, 1); }
             });
+        },
+        mudRoots: function (ctx, th, rng, grid) {
+            grid.tiles.forEach(function (t) {
+                for (var i = 0; i < 8; i++) {
+                    ctx.fillStyle = shade(th.road, (rng() - 0.5) * 0.4);
+                    ctx.fillRect(t.x * T + rng() * T, t.y * T + rng() * T, 1 + rng() * 1.5, 1 + rng());
+                }
+                if (rng() < 0.35) { // moss tuft
+                    ctx.fillStyle = 'rgba(70, 140, 50, 0.55)';
+                    ctx.beginPath();
+                    ctx.arc(t.x * T + rng() * T, t.y * T + rng() * T, 0.9 + rng() * 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (rng() < 0.12) { // root creeping over the path
+                    var rx = t.x * T + rng() * T, ry = t.y * T + rng() * T;
+                    ctx.strokeStyle = 'rgba(60, 38, 18, 0.55)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(rx, ry);
+                    ctx.quadraticCurveTo(rx + (rng() - 0.5) * 8, ry + (rng() - 0.5) * 8,
+                                         rx + (rng() - 0.5) * 10, ry + (rng() - 0.5) * 10);
+                    ctx.stroke();
+                }
+            });
+            strokeSegs(ctx, offsetSegs(grid.segs, -3.5), 1.6, 'rgba(0, 0, 0, 0.18)');
+            strokeSegs(ctx, offsetSegs(grid.segs, 3.5), 1.6, 'rgba(0, 0, 0, 0.18)');
         },
         basalt: function (ctx, th, rng, grid) {
             grid.tiles.forEach(function (t) {
@@ -639,6 +700,78 @@ var MapRenderer = (function () {
         },
         crystal: function (ctx, x, y, s, rng, c) { crystalShape(ctx, x, y + s * 0.3, s, rng, c.crystal, c.crystalHi); },
         iceCrystal: function (ctx, x, y, s, rng, c) { crystalShape(ctx, x, y + s * 0.3, s, rng, c.crystal, c.crystalHi); },
+        jungleTree: function (ctx, x, y, s, rng, c) {
+            shadowBlob(ctx, x + 2, y + s * 0.4, s * 0.7, s * 0.25);
+            ctx.fillStyle = c.trunk;
+            ctx.fillRect(x - 1, y + s * 0.05, 2, s * 0.4);
+            var blobs = [[-0.28, 0.0, 0.34], [0.28, 0.0, 0.34], [0, -0.28, 0.4], [0, 0.08, 0.34]];
+            ctx.fillStyle = c.canopyDark;
+            blobs.forEach(function (b) {
+                ctx.beginPath();
+                ctx.arc(x + b[0] * s, y + b[1] * s, b[2] * s, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.fillStyle = c.canopy;
+            blobs.forEach(function (b) {
+                ctx.beginPath();
+                ctx.arc(x + b[0] * s - s * 0.04, y + b[1] * s - s * 0.06, b[2] * s * 0.78, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.fillStyle = c.canopyHi;
+            ctx.beginPath();
+            ctx.arc(x - s * 0.1, y - s * 0.34, s * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+        },
+        palm: function (ctx, x, y, s, rng, c) {
+            shadowBlob(ctx, x + 2, y + s * 0.4, s * 0.5, s * 0.18);
+            var lean = (rng() - 0.5) * s * 0.4, topX = x + lean, topY = y - s * 0.4;
+            ctx.strokeStyle = c.trunk;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(x, y + s * 0.4);
+            ctx.quadraticCurveTo(x + lean * 0.2, y, topX, topY);
+            ctx.stroke();
+            var fronds = 7;
+            for (var i = 0; i < fronds; i++) {
+                var a = i / fronds * Math.PI * 2 + rng() * 0.3, len = s * (0.5 + rng() * 0.15);
+                var ex = topX + Math.cos(a) * len, ey = topY + Math.sin(a) * len * 0.55 + len * 0.25;
+                ctx.strokeStyle = c.frond;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(topX, topY);
+                ctx.quadraticCurveTo(topX + Math.cos(a) * len * 0.6, topY + Math.sin(a) * len * 0.5 - len * 0.2, ex, ey);
+                ctx.stroke();
+                ctx.strokeStyle = c.frondHi;
+                ctx.lineWidth = 0.6;
+                ctx.stroke();
+            }
+            ctx.fillStyle = c.nut;
+            ctx.beginPath();
+            ctx.arc(topX - 1, topY + 1.5, 1.3, 0, Math.PI * 2);
+            ctx.arc(topX + 1.5, topY + 1.8, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+        },
+        fern: function (ctx, x, y, s, rng, c) {
+            ctx.strokeStyle = c.fern;
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            for (var i = 0; i < 8; i++) {
+                var a = -Math.PI / 2 + (i - 3.5) * 0.38, l = s * (0.4 + rng() * 0.25);
+                ctx.moveTo(x, y + s * 0.2);
+                ctx.quadraticCurveTo(x + Math.cos(a) * l * 0.5, y + s * 0.2 + Math.sin(a) * l * 0.9,
+                                     x + Math.cos(a) * l, y + s * 0.2 + Math.sin(a) * l * 0.7 + l * 0.2);
+            }
+            ctx.stroke();
+        },
+        flower: function (ctx, x, y, s, rng, c) {
+            DECOS.bush(ctx, x, y, s * 0.8, rng, c);
+            ctx.fillStyle = rng() < 0.5 ? c.flower : c.flowerAlt;
+            for (var i = 0; i < 4; i++) {
+                ctx.beginPath();
+                ctx.arc(x + (rng() - 0.5) * s * 0.6, y + (rng() - 0.5) * s * 0.3 - s * 0.1, 1.3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        },
         snowMound: function (ctx, x, y, s, rng, c) {
             ctx.fillStyle = c.moundShade;
             ctx.beginPath();
@@ -659,7 +792,9 @@ var MapRenderer = (function () {
             attempts++;
             var tx = Math.floor(rng() * MAP_W), ty = Math.floor(rng() * MAP_H);
             if (nearRoad(grid, tx, ty, 1) || used[tx + ',' + ty]) continue;
-            for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) used[(tx + dx) + ',' + (ty + dy)] = true;
+            // decoGap = tiles kept free around each decoration (default 1; 0 packs them densely)
+            var gap = th.decoGap === undefined ? 1 : th.decoGap;
+            for (var dy = -gap; dy <= gap; dy++) for (var dx = -gap; dx <= gap; dx++) used[(tx + dx) + ',' + (ty + dy)] = true;
             items.push({ x: tx * T + HALF + (rng() - 0.5) * 6, y: ty * T + HALF + (rng() - 0.5) * 6,
                          s: 12 + rng() * 6, kind: pick(rng, th.deco) });
             placed++;

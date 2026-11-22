@@ -102,7 +102,40 @@ function isRoad(mapId, x, y) {
 					(y == 19 && (x <= 53 && x >= 34)) ||
 					(x == 34 && (y <= 19 && y >= 3))  ||
 					(y == 3  && (x >= 34 && x <= 59)));
+			break;
+			case 7:
+				isRoad = ((y == 17 && (x >= 0 && x <= 8)) ||
+					(x == 8 && (y >= 11 && y <= 17)) ||
+					(y == 11 && (x >= 8 && x <= 17)) ||
+					(x == 17 && (y >= 11 && y <= 17)) ||
+					(y == 17 && (x >= 17 && x <= 55)) ||
+					(x == 55 && (y >= 17 && y <= 21)) ||
+					(y == 21 && (x >= 36 && x <= 55)) ||
+					(x == 36 && (y >= 6 && y <= 21)) ||
+					(y == 6 && (x >= 36 && x <= 55)) ||
+					(x == 55 && (y >= 1 && y <= 6)) ||
+					(y == 1 && (x >= 5 && x <= 55)) ||
+					(x == 5 && (y >= 1 && y <= 15)) ||
+					(y == 15 && (x >= 0 && x <= 5)));
+			break;
 	}
 	return isRoad;
+}
+
+// Where enemies enter the map: tile, starting direction and the matching pixel position.
+// Maps not listed here start at the top-left tile heading south.
+var MAP_STARTS = {
+	7: { x: 0, y: 17, dir: MOVE_E }
+};
+
+function getMapStart(mapId) {
+	var s = MAP_STARTS[mapId] || { x: 0, y: 0, dir: MOVE_S };
+	var horizontal = s.dir === MOVE_E || s.dir === MOVE_W;
+	// same alignment as the corner snapping in the wave loop (MAP_SCALE keeps the sprite centered on the road)
+	return {
+		x: s.x, y: s.y, dir: s.dir,
+		px: s.x * TILE_W,
+		py: s.y * TILE_H - (horizontal && s.y > 0 ? MAP_SCALE : 0)
+	};
 }
 

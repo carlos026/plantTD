@@ -14,8 +14,35 @@ var UnlockManager = (function () {
     }
 
     function isMapUnlocked(mapId) {
+        var catalog = UnlockCatalog.getMaps();
+        for (var i = 0; i < catalog.length; i++) {
+            if (catalog[i].id === mapId && catalog[i].requires) return meetsRequirements(catalog[i].requires);
+        }
         var p = PlayerData.getPlayer();
         return p ? p.unlockedMaps.indexOf(mapId) !== -1 : false;
+    }
+
+    // Some maps restrict the difficulties that can be played on them (UnlockCatalog `allowedDifficulties`)
+    function isDifficultyAllowedOnMap(mapId, difficultyId) {
+        var catalog = UnlockCatalog.getMaps();
+        for (var i = 0; i < catalog.length; i++) {
+            if (catalog[i].id === mapId && catalog[i].allowedDifficulties) {
+                return catalog[i].allowedDifficulties.indexOf(difficultyId) !== -1;
+            }
+        }
+        return true;
+    }
+
+    // Secret maps: unlocked while the player owns every listed tower and difficulty
+    function meetsRequirements(requires) {
+        var towers = requires.towers || [], difficulties = requires.difficulties || [];
+        for (var i = 0; i < towers.length; i++) {
+            if (!isTowerUnlocked(towers[i])) return false;
+        }
+        for (var j = 0; j < difficulties.length; j++) {
+            if (!isDifficultyUnlocked(difficulties[j])) return false;
+        }
+        return true;
     }
 
     function isTowerUnlocked(towerId) {
@@ -87,6 +114,7 @@ var UnlockManager = (function () {
         isMapUnlocked:     isMapUnlocked,
         isTowerUnlocked:   isTowerUnlocked,
         isDifficultyUnlocked: isDifficultyUnlocked,
+        isDifficultyAllowedOnMap: isDifficultyAllowedOnMap,
         isOwned:           isOwned,
         getUnlockedTowers: getUnlockedTowers,
         purchase:          purchase

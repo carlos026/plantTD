@@ -5,7 +5,13 @@ var UnlockCatalog = (function () {
         { id: 3, name: "Swamp",        locked: true, cost: 1 },
         { id: 4, name: "Inferno",      locked: true, cost: 1 },
         { id: 5, name: "Void",         locked: true, cost: 1 },
-        { id: 6, name: "Iceland",      locked: true, cost: 1 }
+        { id: 6, name: "Iceland",      locked: true, cost: 1 },
+        // Secret map: not sold with seeds, so it never shows in Progression. It appears on the map
+        // selection (free to play) once the player owns everything listed in `requires`.
+        // `allowedDifficulties`: only these difficulties can be chosen on the map (omitted = all).
+        { id: 7, name: "Tropical Rainforest", locked: false, secret: true,
+          requires: { towers: ["archery"], difficulties: ["endless"] },
+          allowedDifficulties: ["endless"] }
     ];
 
     var _towers = [

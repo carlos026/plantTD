@@ -37,7 +37,7 @@ Completing a map opens a **VICTORY** screen with the map name and difficulty and
 
 ## Maps
 
-Six themed maps, each with its own road layout, soundtrack, procedural artwork and special enemy.
+Seven themed maps (one of them secret), each with its own road layout, soundtrack, procedural artwork and special enemy.
 
 | # | Map | Theme | Road | Special enemy |
 |---|---|---|---|---|
@@ -47,8 +47,11 @@ Six themed maps, each with its own road layout, soundtrack, procedural artwork a
 | 4 | Inferno | Molten rock and glowing lava cracks | Basalt with embers | Fire Tank |
 | 5 | Void | Dark space, nebulae and purple crystals | Void stone with energy line | Dark Tank |
 | 6 | Iceland | Snowfields, ice cracks and snowy pines | Frozen ice | Ice Mecha |
+| 7 | Tropical Rainforest *(secret)* | Dense jungle of palms, ferns, flowers and leaf litter | Mossy dirt with roots | — (uses the Special Tank until the Juggernaut, #57) |
 
-Map 1 is unlocked from the start; the others are unlocked with Golden Seeds (see [Progression](#progression--unlocks)).
+Map 1 is unlocked from the start; maps 2–6 are unlocked with Golden Seeds (see [Progression](#progression--unlocks)).
+
+**Tropical Rainforest** is a secret map: it is not sold with seeds and stays hidden (map selection and Progression) until you own both **Endless Mode** and the **Archery Turret**. Then it appears on map selection, free to play, and only **Endless** can be chosen on it. Its road enters and leaves through the left edge and crosses itself at one tile, so enemies pass it twice (east, then north) and towers covering the crossing hit them on both passes. Spawn points other than the top-left are set in `MAP_STARTS` in `js/map.js`.
 
 ### Map Graphics
 

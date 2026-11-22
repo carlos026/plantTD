@@ -890,6 +890,7 @@ function playMapSoundtrack(){
 		case 4: soundtrack.src = "sound/map4Soundtrack.mp3"; break;
 		case 5: soundtrack.src = "sound/map5Soundtrack.mp3"; break;
 		case 6: soundtrack.src = "sound/map6Soundtrack.mp3"; break;
+		case 7: soundtrack.src = "sound/map7Soundtrack.mp3"; break;
 		default: soundtrack.src = "sound/map1Soundtrack.mp3"; break;
 	}
 	soundtrack.loop = true;
@@ -1006,11 +1007,13 @@ function startwave(evt) {
 	// get all the minions available
 	var minions = document.getElementsByClassName("minion");
 	var hpBarMinions = document.getElementsByClassName("hpBar");
+	// enemies enter at the map's start tile, already heading along the first road segment
+	var mapStart = getMapStart(currentLevel);
 	for (var i = 0; i < minions.length; i++) {
-		movex[i] = 0;
-		movey[i] = 0;
-		currentDir[i] = MOVE_S;
-		prevDir[i] = MOVE_S;
+		movex[i] = mapStart.px;
+		movey[i] = mapStart.py;
+		currentDir[i] = mapStart.dir;
+		prevDir[i] = mapStart.dir;
 		minions[i].style.display = "none";
 		hpBarMinions[i].style.display = "none";
 		hpBarMinions[i].setAttribute("max", minionhp());
@@ -1252,10 +1255,10 @@ function startwave(evt) {
 				//Boss wave
 				if (isBossWave) {
 					for (var i = 0; i < 1; i++) {
-						movex[i] = 0;
-						movey[i] = 0;
-						currentDir[i] = MOVE_S;
-						prevDir[i] = MOVE_S;
+						movex[i] = mapStart.px;
+						movey[i] = mapStart.py;
+						currentDir[i] = mapStart.dir;
+						prevDir[i] = mapStart.dir;
 						minions[i].style.display = "none";
 						hpBarMinions[i].style.display = "none";
 						// wave 30 (every 30 waves in Endless) brings a special boss
@@ -1279,10 +1282,10 @@ function startwave(evt) {
 					}
 				} else {
 					for (var i = 0; i < minions.length; i++) {
-						movex[i] = 0;
-						movey[i] = 0;
-						currentDir[i] = MOVE_S;
-						prevDir[i] = MOVE_S;
+						movex[i] = mapStart.px;
+						movey[i] = mapStart.py;
+						currentDir[i] = mapStart.dir;
+						prevDir[i] = mapStart.dir;
 						minions[i].style.display = "none";
 						hpBarMinions[i].style.display = "none";
 						setMinionSize(minions[i], hpBarMinions[i], MINION_SIZE);
@@ -2244,6 +2247,7 @@ function renderMapGrid() {
 	for (var i = 0; i < maps.length; i++) {
 		var m = maps[i];
 		var unlocked = UnlockManager.isMapUnlocked(m.id);
+		if (m.secret && !unlocked) continue; // secret maps stay hidden until their requirements are met
 		var played   = RunSession.isMapPlayed(m.id);
 		var card = document.createElement('div');
 		card.className = 'map-card' + (unlocked && !played ? '' : ' map-card-locked');
@@ -2306,7 +2310,8 @@ function startGameOnMap(mapId) {
 	document.getElementById('difficultyScreen').style.display = 'flex';
 }
 
-// Locked difficulties (e.g. Very Hard) stay disabled until bought in Progression
+// Locked difficulties (e.g. Very Hard) stay disabled until bought in Progression;
+// maps with allowedDifficulties (e.g. Tropical Rainforest) disable every other difficulty
 function renderDifficultyLocks() {
 	var locked = UnlockCatalog.getDifficulties();
 	for (var i = 0; i < locked.length; i++) {
@@ -2315,6 +2320,14 @@ function renderDifficultyLocks() {
 		var unlocked = UnlockManager.isDifficultyUnlocked(locked[i].id);
 		btn.disabled = !unlocked;
 		btn.classList.toggle('difficulty-locked', !unlocked);
+	}
+	for (var id in DIFFICULTIES) {
+		var diffBtn = document.getElementById('difficultyBtn-' + id);
+		if (!diffBtn) continue;
+		var allowed = UnlockManager.isDifficultyAllowedOnMap(pendingMapId, id);
+		diffBtn.classList.toggle('difficulty-unavailable', !allowed);
+		// recomputed on every open, so a button disabled on one map is re-enabled on the next
+		diffBtn.disabled = !allowed || !UnlockManager.isDifficultyUnlocked(id);
 	}
 }
 
@@ -2326,6 +2339,7 @@ function closeDifficultySelect() {
 function confirmDifficulty(difficultyId) {
 	if (pendingMapId === null) return;
 	if (!UnlockManager.isDifficultyUnlocked(difficultyId)) return;
+	if (!UnlockManager.isDifficultyAllowedOnMap(pendingMapId, difficultyId)) return;
 	setDifficulty(difficultyId);
 	currentLevel = pendingMapId;
 	closeDifficultySelect();

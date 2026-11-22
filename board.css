@@ -1999,13 +1999,15 @@ button[type="sellbutton"]:active {
 
 .difficulty-lock { display: none; }
 
-.difficulty-btn.difficulty-locked {
+.difficulty-btn.difficulty-locked,
+.difficulty-btn.difficulty-unavailable {
   cursor: not-allowed;
   opacity: 0.55;
   filter: grayscale(0.6);
 }
 
-.difficulty-btn.difficulty-locked:hover { transform: none; box-shadow: none; }
+.difficulty-btn.difficulty-locked:hover,
+.difficulty-btn.difficulty-unavailable:hover { transform: none; box-shadow: none; }
 
 .difficulty-locked .difficulty-lock {
   display: block;
