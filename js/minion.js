@@ -47,8 +47,8 @@ const SPECIAL_ENEMIES = {
 	7: { name: "Juggernaut", cssClass: "enemy-juggernaut", speed: 1.0, hpMult: 1, livesCost: 3,
 	     immuneFreeze: true, immuneStun: true, immuneToxic: true, immuneBurn: true,
 	     damageMult: 1, critOnly: true, size: BOSS_SIZE, minWave: 21, mapOnly: true, bossEvery: 10,
-	     sprite: "img/min-lv1/juggernout.png",
-	     bossName: "Advanced Juggernaut", bossSprite: "img/min-lv1/advanced-juggernout.png",
+	     sprite: "img/min-lv1/juggernaut.png",
+	     bossName: "Advanced Juggernaut", bossSprite: "img/min-lv1/advanced-juggernaut.png",
 	     bossLivesCost: 12, firstBossGuaranteed: true }
 };
 
