@@ -31,8 +31,8 @@ var ENDLESS_TIER_HP = 0.10;
 var ENDLESS_TIER_SPEED = 0.05;
 var ENDLESS_SPECIAL_WAVE = 20;
 var ENDLESS_BOSS_WAVES = 30;
-var ENDLESS_SEED_START_WAVE = 10;
-var ENDLESS_SEED_CHANCE = 0.5;
+var ENDLESS_SEED_START_WAVE = 20;
+var ENDLESS_SEED_CHANCE = 0.9;
 
 function isEndlessMode() {
 	return !!getDifficulty().endless;

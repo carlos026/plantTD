@@ -24,6 +24,13 @@ const DARK_SHIELD_REGEN_TICKS = 1000; // 10s at 10ms per tick
 //   shield: starts with a shield equal to its HP (see absorbWithShield)
 //   sprite: own "up" image (rotated like every minion); without it the generic
 //           sp-min sprite is used, tinted via cssClass
+//   critOnly: only critical hits damage it (non-critical hits, poison, burning and Blizzard do nothing)
+//   size: sprite size in px (default MINION_SIZE); minWave: first wave it can spawn on
+//   bossName / bossSprite: name and sprite of its wave 30 boss; bossLivesCost: lives lost when that boss escapes
+//   (default livesCost x BOSS_LIVES_COST); firstBossGuaranteed: on its own map, the first special boss is always this one
+//   immuneToxic / immuneBurn: immune to poison / burning (immuneFreeze and immuneStun cover freeze and stun)
+//   mapOnly: only ever shows up on its own map (the Endless mix of other maps never includes it)
+//   bossEvery: on its own map every boss wave (each N waves) from the first special boss wave on is a special boss
 const SPECIAL_ENEMIES = {
 	1: { name: "Special Tank", cssClass: "enemy-special-tank", speed: 1.5, hpMult: 1, livesCost: 1,
 	     immuneFreeze: true, immuneStun: true, damageMult: 2 },
@@ -36,7 +43,13 @@ const SPECIAL_ENEMIES = {
 	5: { name: "Dark Tank", cssClass: "enemy-dark-tank", speed: 1.0, hpMult: 1, livesCost: 1,
 	     immuneFreeze: true, immuneStun: true, damageMult: 1, shield: true },
 	6: { name: "Ice Mecha", cssClass: "enemy-ice-mecha", speed: 0.5, hpMult: 2, livesCost: 1,
-	     immuneFreeze: true, immuneStun: true, damageMult: 1, sprite: "img/min-lv1/mecha-up.png" }
+	     immuneFreeze: true, immuneStun: true, damageMult: 1, sprite: "img/min-lv1/mecha-up.png" },
+	7: { name: "Juggernaut", cssClass: "enemy-juggernaut", speed: 1.0, hpMult: 1, livesCost: 3,
+	     immuneFreeze: true, immuneStun: true, immuneToxic: true, immuneBurn: true,
+	     damageMult: 1, critOnly: true, size: BOSS_SIZE, minWave: 21, mapOnly: true, bossEvery: 10,
+	     sprite: "img/min-lv1/juggernout.png",
+	     bossName: "Advanced Juggernaut", bossSprite: "img/min-lv1/advanced-juggernout.png",
+	     bossLivesCost: 12, firstBossGuaranteed: true }
 };
 
 // Medic Truck: appears from wave 11 on (every map). Periodically heals nearby enemies
@@ -69,10 +82,37 @@ function getSpecialEnemy(mapId) {
 	return SPECIAL_ENEMIES[mapId] || SPECIAL_ENEMIES[1];
 }
 
-// Endless mode: any map's special enemy / boss can show up
-function randomEnemyMapId() {
-	var ids = Object.keys(SPECIAL_ENEMIES);
-	return parseInt(ids[Math.floor(Math.random() * ids.length)], 10);
+// Endless mode: any map's special enemy / boss can show up. Only those that can spawn by `wave` are
+// listed, and mapOnly enemies only when played on their own map (currentMapId).
+function availableEnemyMapIds(wave, currentMapId) {
+	return Object.keys(SPECIAL_ENEMIES).map(function (id) { return parseInt(id, 10); }).filter(function (id) {
+		var e = SPECIAL_ENEMIES[id];
+		if (e.mapOnly && id !== currentMapId) return false;
+		return wave === undefined || (e.minWave || 0) <= wave;
+	});
+}
+
+function randomEnemyMapId(wave, currentMapId) {
+	var ids = availableEnemyMapIds(wave, currentMapId);
+	return ids[Math.floor(Math.random() * ids.length)];
+}
+
+// Special boss wave: every ENDLESS_BOSS_WAVES waves, or, on a map whose enemy sets bossEvery, every boss wave from then on
+function isSpecialBossWave(mapId, wave) {
+	var own = SPECIAL_ENEMIES[mapId];
+	var every = own && own.bossEvery ? own.bossEvery : ENDLESS_BOSS_WAVES;
+	return wave >= ENDLESS_BOSS_WAVES && wave % every === 0;
+}
+
+// The first special boss (wave ENDLESS_BOSS_WAVES) of a map whose enemy has firstBossGuaranteed is always that enemy's boss
+function isGuaranteedSpecialBoss(mapId, wave) {
+	var own = SPECIAL_ENEMIES[mapId];
+	return !!(own && own.firstBossGuaranteed && wave === ENDLESS_BOSS_WAVES);
+}
+
+// Map whose enemy is the special boss of this wave in Endless
+function pickSpecialBossMapId(currentMapId, wave) {
+	return isGuaranteedSpecialBoss(currentMapId, wave) ? currentMapId : randomEnemyMapId(wave, currentMapId);
 }
 
 // Wave 30 boss: the map's special enemy with all its traits, just bigger and named "Boss"
@@ -82,7 +122,8 @@ function getBossProfile(mapId) {
 		var base = getSpecialEnemy(mapId);
 		var boss = {};
 		for (var k in base) boss[k] = base[k];
-		boss.name = base.name + " Boss";
+		boss.name = base.bossName || base.name + " Boss";
+		if (base.bossSprite) boss.sprite = base.bossSprite;
 		_bossProfiles[mapId] = boss;
 	}
 	return _bossProfiles[mapId];
@@ -145,6 +186,24 @@ function getEnemyLivesCost(minionElement) {
 	return p ? p.livesCost : 1;
 }
 
+// Lives lost when an enemy of this profile escapes (null = regular enemy). Bosses cost BOSS_LIVES_COST x
+// the enemy's own cost unless the profile sets bossLivesCost.
+function profileLivesCost(profile, isBoss) {
+	if (!isBoss) return profile ? profile.livesCost : 1;
+	if (!profile) return BOSS_LIVES_COST;
+	return profile.bossLivesCost !== undefined ? profile.bossLivesCost : profile.livesCost * BOSS_LIVES_COST;
+}
+
+function getEscapeLivesCost(minionElement, isBoss) {
+	return profileLivesCost(getEnemyProfile(minionElement), isBoss);
+}
+
+// Juggernaut: non-critical hits and every damage over time are ignored
+function isCritOnly(minionElement) {
+	var p = getEnemyProfile(minionElement);
+	return !!(p && p.critOnly);
+}
+
 // Damage multiplier of a turret type against this minion (0 = immune).
 function getDamageMultiplier(minionElement, turretType) {
 	var p = getEnemyProfile(minionElement);
@@ -197,6 +256,8 @@ function stunMinion(minionElement, duration) {
 
 // damage (per tick) and sourceTurret are optional: without them the base poison damage is used
 function toxicMinion(minionElement, duration, damage, sourceTurret) {
+	var p = getEnemyProfile(minionElement);
+	if (p && p.immuneToxic) return;
 	minionElement._toxic = duration;
 	minionElement._toxicDamage = damage || TOXIC_MINION_DAMAGE;
 	minionElement._toxicSource = sourceTurret || null;
@@ -233,6 +294,8 @@ function addFreezeStack(minionElement, wasFrozen) {
 // Burning is not refreshed while active, otherwise a turret hitting every tick would never let it finish.
 // sourceTurret is credited with the damage when it triggers.
 function burnMinion(minionElement, sourceTurret) {
+	var p = getEnemyProfile(minionElement);
+	if (p && p.immuneBurn) return;
 	if (hasDebuff(BURNING_STATUS_ATTRIBUTE, minionElement)) return;
 	minionElement._burning = BURN_DURATION;
 	minionElement._burnSource = sourceTurret;
@@ -241,7 +304,7 @@ function burnMinion(minionElement, sourceTurret) {
 // Burning damage for this tick: a percentage of the enemy's max HP, dealt on its last tick.
 // Enemies weak to the flamethrower (damage multiplier above 1) take the higher percentage.
 function getBurnDamage(minionElement, maxHp) {
-	if (minionElement._burning !== 1) return 0;
+	if (minionElement._burning !== 1 || isCritOnly(minionElement)) return 0;
 	var pct = getDamageMultiplier(minionElement, "flamethrower") > 1 ? BURN_WEAK_HP_PCT : BURN_HP_PCT;
 	return maxHp * pct / 100;
 }
@@ -317,7 +380,7 @@ function getMinionSpeed(minionElement) {
 
 function getToxicDamage(minionElement) {
 	let damage = 0;
-	if (hasDebuff(TOXIC_STATUS_ATTRIBUTE, minionElement)) {
+	if (hasDebuff(TOXIC_STATUS_ATTRIBUTE, minionElement) && !isCritOnly(minionElement)) {
 		damage = minionElement._toxicDamage || TOXIC_MINION_DAMAGE;
 	}
 	return damage;

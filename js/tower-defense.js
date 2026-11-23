@@ -324,10 +324,12 @@ function formatRange(min, max, format) {
 
 function enemyTraitLines(profile) {
 	var lines = [];
-	if (profile.immuneFreeze && profile.immuneStun) lines.push("Immune to freeze & stun");
+	if (profile.immuneFreeze && profile.immuneStun && profile.immuneToxic && profile.immuneBurn) lines.push("Immune to all status effects");
+	else if (profile.immuneFreeze && profile.immuneStun) lines.push("Immune to freeze & stun");
 	else if (profile.immuneFreeze) lines.push("Immune to freeze");
 	else if (profile.immuneStun) lines.push("Immune to stun");
 	if (profile.shield) lines.push("Shielded");
+	if (profile.critOnly) lines.push("Only takes damage from critical hits");
 	if (profile.damageMult !== 1) lines.push("Takes x" + profile.damageMult + " damage");
 	if (profile.turretMult) {
 		for (var type in profile.turretMult) {
@@ -339,12 +341,13 @@ function enemyTraitLines(profile) {
 }
 
 // Special enemy profiles that can show up on the previewed wave (every map's in Endless)
-function previewSpecialProfiles(boss) {
+function previewSpecialProfiles(boss, wave) {
 	var profiles = [];
 	if (isEndlessMode()) {
-		for (var id in SPECIAL_ENEMIES) {
-			profiles.push(boss ? getBossProfile(parseInt(id, 10)) : SPECIAL_ENEMIES[id]);
-		}
+		if (boss && isGuaranteedSpecialBoss(currentLevel, wave)) return [getBossProfile(currentLevel)];
+		availableEnemyMapIds(wave, currentLevel).forEach(function(id) {
+			profiles.push(boss ? getBossProfile(id) : SPECIAL_ENEMIES[id]);
+		});
 	} else {
 		profiles.push(boss ? getBossProfile(currentLevel) : getSpecialEnemy(currentLevel));
 	}
@@ -381,14 +384,14 @@ function buildWavePreview(wave) {
 
 	if (isBoss) {
 		count = "1 boss";
-		var special = wave % ENDLESS_BOSS_WAVES === 0;
+		var special = isSpecialBossWave(currentLevel, wave);
 		var hp = atWave(wave, bossHp);
-		var profiles = special ? previewSpecialProfiles(true) : null;
+		var profiles = special ? previewSpecialProfiles(true, wave) : null;
 		var name = !special ? "Destroyer"
 			: profiles.length === 1 ? profiles[0].name : "Random special boss";
 		var entry = previewEntry(wave, name, null, hp, 1.0, profiles, ["Immune to stun"]);
-		// escaping costs BOSS_LIVES_COST x the enemy's own cost
-		var costs = (profiles || [{ livesCost: 1 }]).map(function(p) { return p.livesCost * BOSS_LIVES_COST; });
+		// escaping costs BOSS_LIVES_COST x the enemy's own cost (unless the boss sets its own)
+		var costs = (profiles || [null]).map(function(p) { return profileLivesCost(p, true); });
 		entry.traits.push("Costs " + formatRange(Math.min.apply(null, costs), Math.max.apply(null, costs), String) + " lives if it escapes");
 		entries.push(entry);
 	} else {
@@ -412,7 +415,7 @@ function buildWavePreview(wave) {
 				["Camouflaged: only a Pulse Scanner can reveal it"]));
 		}
 		if (specialChance > 0) {
-			var specials = previewSpecialProfiles(false);
+			var specials = previewSpecialProfiles(false, wave);
 			var spName = specials.length === 1 ? specials[0].name : "Random special";
 			var spEntry = previewEntry(wave, spName, specialChance, minionHp, 1.0, specials, []);
 			var spCosts = specials.map(function(p) { return p.livesCost; });
@@ -1038,7 +1041,7 @@ function startwave(evt) {
 					// lose a life, one escaped!
 					if (minions[i].style.display != "none") {
 						// bosses cost BOSS_LIVES_COST, scaled by the enemy's own cost (Fire Tank Boss = 10)
-						var livesCost = getEnemyLivesCost(minions[i]) * (isBossWave ? BOSS_LIVES_COST : 1);
+						var livesCost = getEscapeLivesCost(minions[i], isBossWave);
 						currentLives = Math.max(0, currentLives - livesCost);
 						lives_lost++;
 						minions_killed++;
@@ -1262,12 +1265,12 @@ function startwave(evt) {
 						minions[i].style.display = "none";
 						hpBarMinions[i].style.display = "none";
 						// wave 30 (every 30 waves in Endless) brings a special boss
-						var isSPBossWave = currentWave % ENDLESS_BOSS_WAVES === 0;
+						var isSPBossWave = isSpecialBossWave(currentLevel, currentWave);
 						minions[i].style.backgroundImage = isSPBossWave
 							? "url('img/min-lv1/sp-boss-up.png')"
 							: "url('img/min-lv1/boss-up.png')";
 						setMinionSize(minions[i], hpBarMinions[i], BOSS_SIZE);
-						var bossMapId = isEndlessMode() ? randomEnemyMapId() : currentLevel;
+						var bossMapId = isEndlessMode() ? pickSpecialBossMapId(currentLevel, currentWave) : currentLevel;
 						var bossProfile = isSPBossWave ? getBossProfile(bossMapId) : null;
 						minion_hp[i] = bossHp() * (bossProfile ? bossProfile.hpMult : 1);
 						first_kill[i] = true;
@@ -1301,6 +1304,9 @@ function startwave(evt) {
 						var useStealth = !usePlane && !useMedic && currentWave >= STEALTH_MIN_WAVE &&
 							supportRoll < MEDIC_SPAWN_CHANCE + STEALTH_SPAWN_CHANCE;
 						var useSpMin = !usePlane && !useMedic && !useStealth && currentWave >= 20 && Math.random() < 0.3;
+						// each map has its own special enemy; Endless mixes those of every map that can spawn by this wave
+						var special = useSpMin ? getSpecialEnemy(isEndlessMode() ? randomEnemyMapId(currentWave, currentLevel) : currentLevel) : null;
+						if (special && currentWave < (special.minWave || 0)) { useSpMin = false; special = null; }
 						minions[i]._medicTimer = Math.floor(Math.random() * MEDIC_PULSE_TICKS);
 						if (useMedic) {
 							minions[i]._isPlane = false;
@@ -1318,9 +1324,7 @@ function startwave(evt) {
 							setEnemyProfile(minions[i], null, minion_hp[i]);
 							minions[i].style.backgroundImage = "url('img/pla-lv2/pla-up.png')";
 						} else if (useSpMin) {
-							// each map has its own special enemy (tinted via CSS class)
-							// Endless mixes the special enemies of every map
-							var special = getSpecialEnemy(isEndlessMode() ? randomEnemyMapId() : currentLevel);
+							setMinionSize(minions[i], hpBarMinions[i], special.size || MINION_SIZE); // the Juggernaut is boss-sized
 							minions[i]._isPlane = false;
 							minion_hp[i] = minionhp() * special.hpMult;
 							setEnemyProfile(minions[i], special, minion_hp[i]);
@@ -1752,7 +1756,7 @@ function applyMissileSplash(turret, missile) {
 		if (el === center || el.style.display === "none") continue;
 		if (euclidDistance(cx, parseFloat(el.style.left) || 0, cy, parseFloat(el.style.top) || 0) > missile.splashRadius) continue;
 		var splashDmg = missile.splashDamage * getDamageMultiplier(el, "missile");
-		if (splashDmg <= 0) continue;
+		if (splashDmg <= 0 || isCritOnly(el)) continue; // splash never crits
 		pendingMissileHits[el.id] = (pendingMissileHits[el.id] || 0) + splashDmg;
 		turret.totalDamage += splashDmg;
 	}
@@ -1900,7 +1904,7 @@ function anyTurretsInRange(minion, x, y) {
 						freezeMinion(aoeMinions[m], 100 + turretPos[i].level);
 						var blizzBranch = getTurretBranch(turretPos[i]);
 						if (blizzBranch && blizzBranch.freezeStacks) addFreezeStack(aoeMinions[m], wasFrozen);
-						var blizzDmg = turretPos[i].damage * getDamageMultiplier(aoeMinions[m], "blizzard");
+						var blizzDmg = isCritOnly(aoeMinions[m]) ? 0 : turretPos[i].damage * getDamageMultiplier(aoeMinions[m], "blizzard");
 						blizzardPendingDamage[aoeMinions[m].id] = (blizzardPendingDamage[aoeMinions[m].id] || 0) + blizzDmg;
 						aoeDamage += blizzDmg;
 					}
@@ -1954,6 +1958,7 @@ function anyTurretsInRange(minion, x, y) {
 				var missileCrit = lastHitCritical;
 				if (isPlaneMinion(minion)) missileDmg *= 5;
 				missileDmg *= getDamageMultiplier(minion, "missile");
+				if (isCritOnly(minion) && !missileCrit) missileDmg = 0; // Juggernaut: only critical hits hurt
 				var missileBranch = getTurretBranch(turretPos[i]);
 				if (missileBranch && missileBranch.mainDamageMult) missileDmg *= missileBranch.mainDamageMult;
 				turretPos[i].audioFile.currentTime = 0;
@@ -1986,10 +1991,12 @@ function anyTurretsInRange(minion, x, y) {
 					var arrowStartX = parseInt(turretPos[i].x) + TURRET_CENTER;
 					var arrowStartY = parseInt(turretPos[i].y) + TURRET_CENTER;
 					for (var ti = 0; ti < hits; ti++) {
-						var arrowDmg = (calculateCriticalHitDamage(getArcheryCritChance(turretPos[i]), turretPos[i].damage) + turretPos[i].damage)
-							* getDamageMultiplier(candidates[ti].el, "archery");
+						var arrowRoll = calculateCriticalHitDamage(getArcheryCritChance(turretPos[i]), turretPos[i].damage);
+						var arrowCrit = lastHitCritical;
+						var arrowDmg = (arrowRoll + turretPos[i].damage) * getDamageMultiplier(candidates[ti].el, "archery");
+						if (isCritOnly(candidates[ti].el) && !arrowCrit) arrowDmg = 0;
 						var arrowEl = createProjectileEl("arrow-projectile", arrowStartX, arrowStartY);
-						turretPos[i].pendingMissiles.push({ minionElement: candidates[ti].el, damage: arrowDmg, timer: 20, duration: 20, projectileEl: arrowEl, startX: arrowStartX, startY: arrowStartY, critical: lastHitCritical });
+						turretPos[i].pendingMissiles.push({ minionElement: candidates[ti].el, damage: arrowDmg, timer: 20, duration: 20, projectileEl: arrowEl, startX: arrowStartX, startY: arrowStartY, critical: arrowCrit });
 					}
 					updateTurretCooldownPostShooting(turretPos[i]);
 				}
@@ -2039,6 +2046,7 @@ function anyTurretsInRange(minion, x, y) {
 				shotTotal *= 2;
 			}
 			shotTotal *= getDamageMultiplier(minion, turretPos[i].type);
+			if (isCritOnly(minion) && !isCrit) shotTotal = 0; // Juggernaut: only critical hits hurt
 			if (isCrit) showCriticalPopup(minion, shotTotal);
 			turretPos[i].totalDamage += shotTotal;
 			damage += shotTotal;

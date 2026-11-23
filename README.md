@@ -202,9 +202,11 @@ Each map has its own special enemy, defined in `SPECIAL_ENEMIES` (`js/minion.js`
 | Inferno | Fire Tank | 1.0 | 1× | Flamethrower | **200×** from Blizzard | **2** |
 | Void | Dark Tank | 1.0 | 1× + shield | Freeze, Stun | 2× on the shield | 1 |
 | Iceland | Ice Mecha | 0.5 | **2×** | Freeze, Stun | 1× | 1 |
+| Tropical Rainforest | Juggernaut | 1.0 | 1× | — | **Critical hits only** | **3** |
 
 - **Dark Tank shield:** spawns with a shield equal to its HP. Damage hits the shield first at 2×; any excess carries over to HP at 1×. If the tank survives **10 seconds** after losing its shield, the shield is fully restored. A purple glow shows when the shield is up.
 - Towers a special enemy is immune to (e.g. Flamethrower vs Fire Tank) ignore it and pick another target.
+- **Juggernaut** (Tropical Rainforest): boss-sized and only hurt by critical hits. Non-critical shots, poison, burning and Blizzard deal nothing, so Archery (Hawkeye always crits) and the Pulse Overdrive crit bonus are the counters. It is immune to every status effect (freeze, stun, poison, burning). It first spawns on **wave 21** and exists on Tropical Rainforest only: the other maps' Endless mixes never include it. Its wave 30 boss, the **Advanced Juggernaut**, costs **12** lives if it escapes and is guaranteed at wave 30. From wave 40 on, every boss wave (40, 50, 60…) of this map is a special boss picked at random among all of them (the Advanced Juggernaut included).
 - Mecha and Ice Mecha use their own sprites (`mechaw-up.png`, `mecha-up.png`); the other special enemies use the special sprite with a per-map colour tint.
 
 ### Bosses

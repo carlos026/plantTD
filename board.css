@@ -991,6 +991,7 @@ body.game-paused .turretdrag.turret-spinning > .turret-overlay-spin {
 .minion.enemy-fire-tank   { --enemy-filter: hue-rotate(130deg) saturate(2.2) brightness(1.2) drop-shadow(0 0 3px rgba(255, 90, 0, 0.9)); }
 .minion.enemy-dark-tank   { --enemy-filter: hue-rotate(50deg) brightness(0.8) drop-shadow(0 0 2px rgba(170, 90, 255, 0.6)); }
 .minion.enemy-ice-mecha   { --enemy-filter: drop-shadow(0 0 2px rgba(200, 245, 255, 0.7)); }
+.minion.enemy-juggernaut  { --enemy-filter: drop-shadow(0 0 3px rgba(255, 70, 70, 0.7)); }
 
 .hpBar {
   background-color: rgba(0, 0, 0, 0.55);
