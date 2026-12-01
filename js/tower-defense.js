@@ -115,7 +115,9 @@ function updateEnemyInfoDialog() {
 	document.getElementById("enemyHpText").innerText = hpText;
 
 	var speedLabel;
-	if (hasDebuff(STUN_STATUS_ATTRIBUTE, selectedMinionEl) && !isPlane) {
+	if (selectedMinionEl._rooted) {
+		speedLabel = "0 (Rooted)";
+	} else if (hasDebuff(STUN_STATUS_ATTRIBUTE, selectedMinionEl) && !isPlane) {
 		speedLabel = "0 (Stunned)";
 	} else if (hasDebuff(FROZEN_STATUS_ATTRIBUTE, selectedMinionEl)) {
 		speedLabel = speed + " (Frozen)";
@@ -152,7 +154,8 @@ function showShopTurretInfo(type) {
 	document.getElementById("shopInfoDamageRow").style.display = TURRET_DEFS[type].support ? "none" : "flex";
 	document.getElementById("shopInfoDamage").innerText = turretDamage(type);
 	document.getElementById("shopInfoRange").innerText = (turretRange(type) / TILE_W) + " tiles";
-	document.getElementById("shopInfoCooldown").innerText = (getTurretShotCooldown(type, 1) / 100).toFixed(2) + " s";
+	document.getElementById("shopInfoCooldown").innerText = TURRET_DEFS[type].waveSkill ? "Each wave (" + TURRET_DEFS[type].skillChance + "%)"
+		: (getTurretShotCooldown(type, 1) / 100).toFixed(2) + " s";
 	if (turretCritChance(type) !== undefined && turretCritChance(type) > 0) {
 		document.getElementById("shopInfoCritChance").innerText = turretCritChance(type) + "%";
 		document.getElementById("shopInfoCritChanceRow").style.display = "flex";
@@ -206,6 +209,284 @@ function setStormOverheated(turret, overheated) {
 }
 ////////////////////// END STORM CANNON OVERHEAT
 
+////////////////////// ROOT TOWER
+// At the start of every wave each Root Tower rolls its skill chance; on success it uses one of its skills
+// (picked at random among those possible right now). Every effect lasts until the wave ends (rootTowersWaveEnd):
+//   buff:    doubles the damage of tower(s) in range
+//   barrier: plants a root on a road tile in range; enemies that walk onto it stay trapped for the wave
+//   absorb:  (Root Devourer) sacrifices a tower in range for good and fights as it: same attack pattern,
+//            branch and level, x3 damage, the Root Tower's range, a chance to stun on every hit, no ammo, no overheat
+var rootBuffedTurrets = []; // towers whose damage a Root Tower doubled this wave
+var rootBarriers = [];      // { tileX, tileY, charges, el }
+
+function randomPick(list) {
+	return list[Math.floor(Math.random() * list.length)];
+}
+
+function shuffleList(list) {
+	for (var i = list.length - 1; i > 0; i--) {
+		var j = Math.floor(Math.random() * (i + 1));
+		var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+	}
+	return list;
+}
+
+// Towers a Root Tower can buff or devour: damage towers in its range (never support towers,
+// other Root Towers or a tower already devoured). filter (optional) narrows the list further.
+function rootTargetsInRange(root, filter) {
+	var range = getTurretRange(root);
+	return turretPos.filter(function (t) {
+		if (t === root || t.rootHost || TURRET_DEFS[t.type].support) return false;
+		if (filter && !filter(t)) return false;
+		return euclidDistance(root.x, t.x, root.y, t.y) <= range;
+	});
+}
+
+function rootBarrierAt(tileX, tileY) {
+	for (var b = 0; b < rootBarriers.length; b++) {
+		if (rootBarriers[b].tileX === tileX && rootBarriers[b].tileY === tileY) return rootBarriers[b];
+	}
+	return null;
+}
+
+// Road tiles (without a barrier yet) whose center is inside the Root Tower's range
+function rootBarrierTilesInRange(root) {
+	var cx = parseInt(root.x) + TURRET_CENTER, cy = parseInt(root.y) + TURRET_CENTER;
+	var range = getTurretRange(root);
+	var tiles = [];
+	for (var ty = 0; ty < MAP_H; ty++) {
+		for (var tx = 0; tx < MAP_W; tx++) {
+			if (!isRoad(currentLevel, tx, ty) || rootBarrierAt(tx, ty)) continue;
+			if (euclidDistance(cx, tx * TILE_W + TILE_W / 2, cy, ty * TILE_H + TILE_H / 2) > range) continue;
+			tiles.push({ x: tx, y: ty });
+		}
+	}
+	return tiles;
+}
+
+function rootTowersWaveStart() {
+	var roots = turretPos.filter(function (t) { return t.type === "rootTower"; });
+	for (var r = 0; r < roots.length; r++) {
+		if (turretPos.indexOf(roots[r]) >= 0) triggerRootTowerSkill(roots[r]);
+	}
+	syncOpenTurretPanel();
+}
+
+function triggerRootTowerSkill(root) {
+	if (Math.random() * 100 >= getTurretSetting(root, "skillChance")) return;
+	var skills = getTurretSetting(root, "skills");
+	var buffable = rootTargetsInRange(root, function (t) { return !t.rootBuffed; });
+	var barrierTiles = rootBarrierTilesInRange(root);
+	var devourable = rootTargetsInRange(root);
+	var options = [];
+	if (skills.indexOf("buff") >= 0 && buffable.length) options.push("buff");
+	if (skills.indexOf("barrier") >= 0 && barrierTiles.length) options.push("barrier");
+	if (skills.indexOf("absorb") >= 0 && !root.rootPhantom && devourable.length) options.push("absorb");
+	if (!options.length) return;
+
+	var skill = randomPick(options);
+	if (skill === "buff") {
+		var count = Math.min(getTurretSetting(root, "buffTargets"), buffable.length);
+		shuffleList(buffable);
+		for (var k = 0; k < count; k++) applyRootBuff(buffable[k]);
+		showRootSkillPopup(root, count > 1 ? "x" + ROOT_BUFF_DAMAGE_MULT + " damage on " + count + " towers!"
+			: turretName(buffable[0].type) + " x" + ROOT_BUFF_DAMAGE_MULT + " damage!");
+	} else if (skill === "barrier") {
+		placeRootBarrier(randomPick(barrierTiles));
+		showRootSkillPopup(root, "Root barrier!");
+	} else {
+		var victim = randomPick(devourable);
+		showRootSkillPopup(root, "Devoured " + turretName(victim.type) + "!");
+		rootDevour(root, victim);
+	}
+	root.audioFile.currentTime = 0;
+	root.audioFile.play().catch(function () {});
+}
+
+// Floating text above a Root Tower telling what its skill did this wave
+function showRootSkillPopup(root, text) {
+	var popup = document.createElement("div");
+	popup.className = "root-skill-popup";
+	popup.textContent = text;
+	popup.style.left = (parseInt(root.x) + TURRET_CENTER) + "px";
+	popup.style.top  = (parseInt(root.y) - TILE_H / 2) + "px";
+	document.body.appendChild(popup);
+	setTimeout(function () {
+		if (popup.parentNode) popup.parentNode.removeChild(popup);
+	}, 2200);
+}
+
+// BUFF
+function applyRootBuff(turret) {
+	turret.damage = turret.damage * ROOT_BUFF_DAMAGE_MULT;
+	turret.rootBuffed = true;
+	turret.htmlElement.classList.add("root-buffed");
+	rootBuffedTurrets.push(turret);
+}
+
+function removeRootBuff(turret) {
+	if (!turret.rootBuffed) return;
+	turret.damage = Math.round(turret.damage / ROOT_BUFF_DAMAGE_MULT);
+	turret.rootBuffed = false;
+	turret.htmlElement.classList.remove("root-buffed");
+}
+
+// Runs fn(turret) on the turret's unbuffed damage (upgrades add to the base damage, not the doubled one)
+function withoutRootBuff(turret, fn) {
+	if (!turret.rootBuffed) return fn(turret);
+	turret.damage = turret.damage / ROOT_BUFF_DAMAGE_MULT;
+	fn(turret);
+	turret.damage = Math.round(turret.damage) * ROOT_BUFF_DAMAGE_MULT;
+}
+
+// BARRIER
+function placeRootBarrier(tile) {
+	var el = document.createElement("div");
+	el.className = "root-barrier";
+	el.style.left = tile.x * TILE_W + "px";
+	el.style.top  = tile.y * TILE_H + "px";
+	// inside the map layer, so it is drawn on the road below the enemies
+	document.getElementById("mapContainer").appendChild(el);
+	rootBarriers.push({ tileX: tile.x, tileY: tile.y, charges: ROOT_BARRIER_CHARGES, el: el });
+}
+
+// Every tick: an enemy standing on a barrier tile is trapped (any enemy, bosses included)
+function updateRootBarriers(minions, count) {
+	for (var b = 0; b < rootBarriers.length; b++) {
+		var barrier = rootBarriers[b];
+		if (barrier.charges <= 0) continue;
+		for (var m = 0; m < count && barrier.charges > 0; m++) {
+			var el = minions[m];
+			if (el.style.display === "none" || el._rooted) continue;
+			// same tile math as whereToMove
+			var tileX = Math.floor(((parseFloat(el.style.left) || 0) + TILE_W / 2) / TILE_W + TILE_EPSILON);
+			var tileY = Math.floor(((parseFloat(el.style.top) || 0) + TILE_H / 2) / TILE_H + TILE_EPSILON);
+			if (tileX !== barrier.tileX || tileY !== barrier.tileY) continue;
+			if (rootMinion(el)) {
+				barrier.charges--;
+				barrier.el.classList.add("root-barrier-closed");
+			}
+		}
+	}
+}
+
+// Safety net: once the whole wave has spawned and every enemy left is trapped, the wave can only end if the
+// towers kill them. When their total HP stops going down for ROOT_STALL_RELEASE_TICKS (no tower reaches or
+// hurts them: out of range, immune, crit-only...), the roots let go so the wave can still end.
+var rootStall = { lowestHp: Infinity, ticks: 0 };
+
+function releaseStalledRoots(minions, count) {
+	var trapped = [], totalHp = 0;
+	for (var m = 0; m < count; m++) {
+		if (minions[m].style.display === "none") continue;
+		if (!minions[m]._rooted) { resetRootStall(); return; }
+		trapped.push(minions[m]);
+		totalHp += Math.max(0, minions[m]._hp || 0) + Math.max(0, minions[m]._shield || 0);
+	}
+	if (!trapped.length) { resetRootStall(); return; }
+	if (totalHp < rootStall.lowestHp) {
+		rootStall.lowestHp = totalHp; // the towers are still making progress
+		rootStall.ticks = 0;
+		return;
+	}
+	if (++rootStall.ticks < ROOT_STALL_RELEASE_TICKS) return;
+	trapped.forEach(releaseRootedMinion);
+	// the barriers wither too, otherwise they would grab the enemies again on the next tick
+	removeRootBarriers();
+	resetRootStall();
+}
+
+function removeRootBarriers() {
+	for (var i = 0; i < rootBarriers.length; i++) {
+		if (rootBarriers[i].el.parentNode) rootBarriers[i].el.parentNode.removeChild(rootBarriers[i].el);
+	}
+	rootBarriers = [];
+}
+
+function resetRootStall() {
+	rootStall.lowestHp = Infinity;
+	rootStall.ticks = 0;
+}
+
+// ABSORB (Root Devourer)
+function rootDevour(root, victim) {
+	var baseDamage = victim.rootBuffed ? victim.damage / ROOT_BUFF_DAMAGE_MULT : victim.damage;
+	// the devoured tower shows up (and turns to aim) in the middle of the tree
+	var el = document.createElement("div");
+	el.id = "rootDevoured:" + turretCounter++;
+	el.className = "turretdrag root-devoured";
+	el.style.left = root.x + "px";
+	el.style.top  = root.y + "px";
+	el.style.backgroundImage = turretImage(victim.type);
+	addTurretOverlay(el, victim.type);
+	document.body.appendChild(el);
+
+	var phantom = {
+		range:       root.range,
+		damage:      Math.round(baseDamage * ROOT_DEVOURER_DAMAGE_MULT),
+		type:        victim.type,
+		x:           root.x,
+		y:           root.y,
+		htmlElement: el,
+		level:       victim.level,
+		shotCd:      0,
+		audioCd:     0,
+		audioFile:   applyEffectsVolume(turretSoundEffect(victim.type)),
+		totalDamage: 0,
+		targetMode:  victim.targetMode,
+		target:      null,
+		volley:      [],
+		branch:      victim.branch,
+		rootHost:    root, // fights for this Root Tower until the wave ends
+		rootStun:    true, // ROOT_DEVOURER_STUN_CHANCE on every hit
+		infiniteAmmo: true,
+		noOverheat:  true
+	};
+	// without overheat a Chaotic Tempest would discharge on every enemy each 0.1 s: keep its blasts apart
+	if (victim.type === "stormCannon" && victim.branch === "chaoticTempest") {
+		phantom.minShotCooldown = ROOT_DEVOURER_TEMPEST_MIN_COOLDOWN;
+	}
+	initTurretTypeState(phantom, victim.type, true);
+	removeTurret(victim); // sacrificed for good: it never comes back
+	turretPos.push(phantom);
+	root.rootPhantom = phantom;
+	root.htmlElement.classList.add("root-devouring");
+}
+
+function endRootDevour(root) {
+	var phantom = root.rootPhantom;
+	if (!phantom) return;
+	root.rootPhantom = null;
+	root.totalDamage += phantom.totalDamage;
+	removeTurret(phantom);
+	root.htmlElement.classList.remove("root-devouring");
+}
+
+// Root Devourer: every hit of a devoured tower has a small chance to stun. stunMinion skips stun immune enemies
+// (aircraft, bosses, immuneStun profiles) and a longer stun already running is never shortened.
+function rootDevourerStun(turret, minion) {
+	if (!turret.rootStun) return;
+	if (Math.random() * 100 >= ROOT_DEVOURER_STUN_CHANCE) return;
+	if (minion._stunned > ROOT_DEVOURER_STUN_TICKS) return;
+	stunMinion(minion, ROOT_DEVOURER_STUN_TICKS);
+}
+
+// The wave is over: Root Tower towers go back to normal
+function rootTowersWaveEnd() {
+	for (var b = 0; b < rootBuffedTurrets.length; b++) removeRootBuff(rootBuffedTurrets[b]);
+	rootBuffedTurrets = [];
+	var roots = turretPos.filter(function (t) { return t.rootPhantom; });
+	for (var r = 0; r < roots.length; r++) endRootDevour(roots[r]);
+	removeRootBarriers();
+	resetRootStall();
+	var minions = document.getElementsByClassName("minion");
+	for (var m = 0; m < minions.length; m++) {
+		if (minions[m]._rooted) releaseRootedMinion(minions[m]);
+	}
+	syncOpenTurretPanel();
+}
+////////////////////// END ROOT TOWER
+
 ////////////////////// DAMAGE STATS PANEL
 // DMG Stats and Wave Preview share the same slot: opening one closes the other
 function showDamageStatsPanel() {
@@ -233,8 +514,9 @@ function updateDamageStatsPanel(force) {
 	// aggregate totalDamage by tower type
 	var byType = {};
 	for (var i = 0; i < turretPos.length; i++) {
-		var type = turretPos[i].type;
-		if (TURRET_DEFS[type].support) continue; // support towers deal no damage
+		// a devoured tower's damage counts for its Root Tower
+		var type = turretPos[i].rootHost ? "rootTower" : turretPos[i].type;
+		if (TURRET_DEFS[type].support && !turretPos[i].totalDamage) continue; // support towers deal no damage
 		byType[type] = (byType[type] || 0) + turretPos[i].totalDamage;
 	}
 
@@ -521,7 +803,7 @@ function spawnPurchasedTurret(turretType, x, y) {
 	// create a new shaped turret at the given coords
 	var turretD = document.createElement("div");
 	turretD.setAttribute("id", turretType + ":" + turretCounter++);
-	turretD.setAttribute("class", "turretdrag");
+	turretD.setAttribute("class", "turretdrag" + (turretSizeTiles(turretType) > 1 ? " turret-large" : ""));
 	turretD.style.left = x + "px";
 	turretD.style.top = y + "px";
 	//turretD.style.backgroundColor = turretColor(turretType);
@@ -581,34 +863,37 @@ function buyTurretByHotkey(index, mouseX, mouseY) {
 	spawnPurchasedTurret(turretType, x, y);
 }
 
-function placeTurretAtMapzone(mapzone, x, y, turretEl) {
-	if (isRoad(currentLevel, x, y)) return false;
-	//if (isBlockedTile(x, y)) return false;
-
-	turretEl.style.left = mapzone.style.left;
-	turretEl.style.top  = mapzone.style.top;
-
-	var xPos = mapzone.style.left.replace(/\D/g, "");
-	var yPos = mapzone.style.top.replace(/\D/g, "");
-	var turretType = turretEl.id.substring(0, turretEl.id.indexOf(":"));
-
-	var turretObj = {
-		range:     turretRange(turretType),
-		damage:    turretDamage(turretType),
-		type:      turretType,
-		x:         xPos,
-		y:         yPos,
-		htmlElement: turretEl,
-		level:     1,
-		shotCd:    0,
-		audioCd:   0,
-		audioFile: applyEffectsVolume(turretSoundEffect(turretType)),
-		totalDamage: 0,
-		targetMode: "first",
-		target:    null,
-		volley:    [], // enemies this turret hits this tick (more than one for multi-target branches)
-		branch:    null
+// Tiles a placed turret covers: top-left tile (x, y) and tiles per side. Read from its element, whose
+// top-left is always the tile it was dropped on (a large turret's x/y are its center, see placeTurretAtMapzone)
+function getTurretFootprint(turret) {
+	return {
+		x: Math.round(parseFloat(turret.htmlElement.style.left) / TILE_W),
+		y: Math.round(parseFloat(turret.htmlElement.style.top) / TILE_H),
+		size: turretSizeTiles(turret.type)
 	};
+}
+
+// A turret of this type fits with its top-left on tile (x, y): every tile it covers is on the map,
+// off the road and free of other turrets
+function canPlaceTurretAt(turretType, x, y) {
+	var size = turretSizeTiles(turretType);
+	for (var dy = 0; dy < size; dy++) {
+		for (var dx = 0; dx < size; dx++) {
+			var tx = x + dx, ty = y + dy;
+			if (tx >= MAP_W || ty >= MAP_H || isRoad(currentLevel, tx, ty)) return false;
+			for (var i = 0; i < turretPos.length; i++) {
+				if (turretPos[i].rootHost) continue; // a devoured tower lives inside its Root Tower
+				var f = getTurretFootprint(turretPos[i]);
+				if (tx >= f.x && tx < f.x + f.size && ty >= f.y && ty < f.y + f.size) return false;
+			}
+		}
+	}
+	return true;
+}
+
+// Type specific state of a turret object. detachedBars: the overheat bar is not shown on the map
+// (a tower devoured by a Root Tower never overheats)
+function initTurretTypeState(turretObj, turretType, detachedBars) {
 	if (turretType === "missile") {
 		turretObj.audioFileImpact = applyEffectsVolume(new Audio("sound/missileImpact.mp3"));
 		turretObj.pendingMissiles = [];
@@ -631,11 +916,74 @@ function placeTurretAtMapzone(mapzone, x, y, turretEl) {
 		overheatBar.setAttribute("class", "overheat-bar");
 		overheatBar.setAttribute("value", 0);
 		overheatBar.setAttribute("max", STORM_OVERHEAT_MAX);
-		overheatBar.style.left = xPos + "px";
-		overheatBar.style.top  = (parseInt(yPos) + 30) + "px";
-		document.body.appendChild(overheatBar);
+		overheatBar.style.left = turretObj.x + "px";
+		overheatBar.style.top  = (parseInt(turretObj.y) + 30) + "px";
+		if (!detachedBars) document.body.appendChild(overheatBar);
 		turretObj.overheatBar = overheatBar;
 	}
+}
+
+// Takes a turret off the map (sold, or devoured by a Root Tower) with its bars and projectiles in flight
+function removeTurret(turret) {
+	if (turret.rootPhantom) endRootDevour(turret); // a Root Devourer sold mid-wave lets go of its prey
+	if (turret.overheatBar && turret.overheatBar.parentNode) turret.overheatBar.parentNode.removeChild(turret.overheatBar);
+	if (turret.ammoLoadBar && turret.ammoLoadBar.parentNode) turret.ammoLoadBar.parentNode.removeChild(turret.ammoLoadBar);
+	if (turret.pendingMissiles) {
+		for (var p = 0; p < turret.pendingMissiles.length; p++) {
+			var pm = turret.pendingMissiles[p];
+			if (pm.projectileEl && pm.projectileEl.parentNode) pm.projectileEl.parentNode.removeChild(pm.projectileEl);
+		}
+		turret.pendingMissiles = [];
+	}
+	if (turret.htmlElement.parentNode) turret.htmlElement.parentNode.removeChild(turret.htmlElement);
+	var idx = turretPos.indexOf(turret);
+	if (idx >= 0) turretPos.splice(idx, 1);
+	// close its upgrade panel if it was open
+	if (document.getElementById("upgTurretId").value === turret.htmlElement.id) {
+		document.getElementById("registrationForm").style.display = "none";
+		hideRangeIndicator();
+	}
+	refreshPulseAuras(); // towers it was boosting lose the bonus
+}
+
+function placeTurretAtMapzone(mapzone, x, y, turretEl) {
+	var turretType = turretEl.id.substring(0, turretEl.id.indexOf(":"));
+	if (!canPlaceTurretAt(turretType, x, y)) return false;
+	//if (isBlockedTile(x, y)) return false;
+
+	turretEl.style.left = mapzone.style.left;
+	turretEl.style.top  = mapzone.style.top;
+
+	var xPos = mapzone.style.left.replace(/\D/g, "");
+	var yPos = mapzone.style.top.replace(/\D/g, "");
+	// A large turret (2x2) works from its center: x/y are shifted so that x + TURRET_CENTER is the middle
+	// of its footprint, which keeps every range check and range circle centered on it
+	var sizeTiles = turretSizeTiles(turretType);
+	if (sizeTiles > 1) {
+		var shift = (sizeTiles - 1) * TILE_W / 2;
+		xPos = String(parseInt(xPos) + shift);
+		yPos = String(parseInt(yPos) + shift);
+		turretEl.classList.add("turret-large");
+	}
+
+	var turretObj = {
+		range:     turretRange(turretType),
+		damage:    turretDamage(turretType),
+		type:      turretType,
+		x:         xPos,
+		y:         yPos,
+		htmlElement: turretEl,
+		level:     1,
+		shotCd:    0,
+		audioCd:   0,
+		audioFile: applyEffectsVolume(turretSoundEffect(turretType)),
+		totalDamage: 0,
+		targetMode: "first",
+		target:    null,
+		volley:    [], // enemies this turret hits this tick (more than one for multi-target branches)
+		branch:    null
+	};
+	initTurretTypeState(turretObj, turretType, false);
 	// the Pulse Scanner antenna keeps spinning from the moment it is placed
 	if (turretType === "pulseScanner") turretEl.classList.add("turret-spinning");
 	turretPos[turretPos.length] = turretObj;
@@ -1195,6 +1543,9 @@ function startwave(evt) {
 			for (var s = 0; s < minions.length; s++) {
 				updateShieldBar(minions[s], hpBarMinions[s]);
 			}
+			// Root Tower barriers trap the enemies that walk onto them
+			updateRootBarriers(minions, minion_c);
+			if (minion_c >= currentWaveEnemyCount) releaseStalledRoots(minions, minion_c);
 			// stagger the minions coming out at random intervals
 			spawnCountdown--;
 			if (spawnCountdown <= 0 && minion_c < currentWaveEnemyCount) {
@@ -1220,6 +1571,8 @@ function startwave(evt) {
 
 			// is the wave over?
 			if (wave_over) {
+				// Root Tower effects only last for the wave: buffs end, devoured towers vanish, barriers wither
+				rootTowersWaveEnd();
 				if (currentLives == 0) {
 					var lives = document.getElementById("lives");
 					lives.innerHTML = "Game Over";
@@ -1336,6 +1689,8 @@ function startwave(evt) {
 						}
 					}
 				}
+				// the new wave begins: every Root Tower rolls its skill
+				rootTowersWaveStart();
 			}
 		}
 	};
@@ -1571,6 +1926,9 @@ function resetwave(evt) {
 	// stop the timers
 	clearInterval(interval_id);
 
+	// drop every Root Tower effect still active (reset mid-wave)
+	rootTowersWaveEnd();
+
 	//Hide upgrade info screen
 	document.getElementById("registrationForm").style.display = "none";
 	closeBranchChoice();
@@ -1645,6 +2003,7 @@ function processPendingMissiles() {
 				pendingMissileHits[missile.minionElement.id] = (pendingMissileHits[missile.minionElement.id] || 0) + missile.damage;
 				turretPos[i].totalDamage += missile.damage;
 				if (missile.critical) showCriticalPopup(missile.minionElement, missile.damage);
+				if (missile.minionElement.style.display !== "none") rootDevourerStun(turretPos[i], missile.minionElement);
 				if (isArrow) {
 					createProjectileImpact(missile.minionElement, "arrow-impact", 300);
 				} else {
@@ -1886,8 +2245,9 @@ function anyTurretsInRange(minion, x, y) {
 		var xt = turretPos[i].x;
 		var yt = turretPos[i].y;
 
-		// the Pulse Scanner deals no damage (see updatePulseScanners); camouflaged enemies can't be hit
-		if (turretPos[i].type === "pulseScanner" || hidden) continue;
+		// support towers deal no damage (Pulse Scanner: see updatePulseScanners, Root Tower: see rootTowersWaveStart);
+		// camouflaged enemies can't be hit
+		if (TURRET_DEFS[turretPos[i].type].support || hidden) continue;
 
 		// Blizzard dispara em área — trata separado para não re-disparar por minion
 		if (turretPos[i].type == "blizzard") {
@@ -1904,6 +2264,7 @@ function anyTurretsInRange(minion, x, y) {
 						freezeMinion(aoeMinions[m], 100 + turretPos[i].level);
 						var blizzBranch = getTurretBranch(turretPos[i]);
 						if (blizzBranch && blizzBranch.freezeStacks) addFreezeStack(aoeMinions[m], wasFrozen);
+						rootDevourerStun(turretPos[i], aoeMinions[m]);
 						var blizzDmg = isCritOnly(aoeMinions[m]) ? 0 : turretPos[i].damage * getDamageMultiplier(aoeMinions[m], "blizzard");
 						blizzardPendingDamage[aoeMinions[m].id] = (blizzardPendingDamage[aoeMinions[m].id] || 0) + blizzDmg;
 						aoeDamage += blizzDmg;
@@ -1963,7 +2324,7 @@ function anyTurretsInRange(minion, x, y) {
 				if (missileBranch && missileBranch.mainDamageMult) missileDmg *= missileBranch.mainDamageMult;
 				turretPos[i].audioFile.currentTime = 0;
 				turretPos[i].audioFile.play();
-				turretPos[i].ammo--;
+				if (!turretPos[i].infiniteAmmo) turretPos[i].ammo--; // a devoured Missile Turret never runs out
 				var projStartX = parseInt(turretPos[i].x) + TURRET_CENTER;
 				var projStartY = parseInt(turretPos[i].y) + TURRET_CENTER;
 				var projEl = createProjectileEl("missile-projectile", projStartX, projStartY);
@@ -2050,9 +2411,10 @@ function anyTurretsInRange(minion, x, y) {
 			if (isCrit) showCriticalPopup(minion, shotTotal);
 			turretPos[i].totalDamage += shotTotal;
 			damage += shotTotal;
+			rootDevourerStun(turretPos[i], minion);
 			updateTurretSoundPostShooting(turretPos[i]);
 			updateTurretCooldownPostShooting(turretPos[i]);
-			if (turretPos[i].type === "stormCannon") {
+			if (turretPos[i].type === "stormCannon" && !turretPos[i].noOverheat) { // a devoured Storm Cannon never overheats
 				turretPos[i].firedThisTurn = true;
 				// overheat is added once per volley, not per enemy hit
 				if (!turretPos[i].volleyHeated) {
@@ -2240,7 +2602,53 @@ function updatePlayerHud() {
 	document.getElementById('hudNickname').textContent = player.nickname;
 	document.getElementById('hudRecord').textContent   = player.highestScore;
 	document.getElementById('hudSeeds').textContent    = player.goldenSeeds;
+	applyRootTheme();
+	startMenuMusic();
 }
+
+////////////////////// ROOT TOWER REWARDS: MENU MUSIC + GREEN THEME
+// Players who own the Root Tower get the main menu theme on the menu screens (from the moment they
+// unlock it until they pick a level) and green menu colors (body.root-theme in board.css).
+var menuMusic = new Audio("sound/MainMenuTheme.mp3");
+menuMusic.loop = true;
+var menuMusicWaitingForGesture = false;
+
+function ownsRootTower() {
+	return !!PlayerData.getPlayer() && UnlockManager.isTowerUnlocked("rootTower");
+}
+
+// true while no level is being played (nickname, map selection, Progression and difficulty screens)
+function isInMenu() {
+	return !document.getElementById("mapContainer");
+}
+
+function applyRootTheme() {
+	document.body.classList.toggle("root-theme", ownsRootTower());
+}
+
+function startMenuMusic() {
+	if (!ownsRootTower() || !isInMenu() || !menuMusic.paused) return;
+	applyMusicVolume();
+	menuMusic.play().catch(function () {
+		// the browser blocks audio until the page gets a click or key press: start on the first one
+		if (menuMusicWaitingForGesture) return;
+		menuMusicWaitingForGesture = true;
+		var resume = function () {
+			menuMusicWaitingForGesture = false;
+			document.removeEventListener("pointerdown", resume, true);
+			document.removeEventListener("keydown", resume, true);
+			startMenuMusic();
+		};
+		document.addEventListener("pointerdown", resume, true);
+		document.addEventListener("keydown", resume, true);
+	});
+}
+
+function stopMenuMusic() {
+	menuMusic.pause();
+	menuMusic.currentTime = 0;
+}
+////////////////////// END ROOT TOWER REWARDS
 
 ////////////////////// MAP SELECTION SCREEN
 function showMapSelectScreen() {
@@ -2350,6 +2758,7 @@ function confirmDifficulty(difficultyId) {
 	if (!UnlockManager.isDifficultyAllowedOnMap(pendingMapId, difficultyId)) return;
 	setDifficulty(difficultyId);
 	currentLevel = pendingMapId;
+	stopMenuMusic(); // the level brings its own soundtrack
 	closeDifficultySelect();
 	document.getElementById('mapSelectScreen').style.display = 'none';
 	drawMap();
@@ -2371,11 +2780,75 @@ function renderProgressionScreen() {
 	var player = PlayerData.getPlayer();
 	document.getElementById('progressionSeeds').textContent = player ? player.goldenSeeds : 0;
 	var lockableMaps   = UnlockCatalog.getMaps().filter(function (m) { return m.locked; });
-	var lockableTowers = UnlockCatalog.getTowers().filter(function (t) { return t.locked; });
+	var lockableTowers = UnlockCatalog.getTowers().filter(function (t) { return t.locked && !t.secret; });
 	renderProgressionItems('maps',   lockableMaps,   'progressionMaps');
 	renderProgressionItems('towers', lockableTowers, 'progressionTowers');
 	var lockableDifficulties = UnlockCatalog.getDifficulties().filter(function (d) { return d.locked; });
 	renderProgressionItems('difficulties', lockableDifficulties, 'progressionDifficulties');
+	renderEatSeedsButton();
+}
+
+// "Eat seeds!" easter egg — each click eats one seed; gone for good after the 6th.
+var EAT_SEEDS_MAX = SEEDS_TO_EAT;
+var EAT_SEEDS_MESSAGES = [
+	null,                               // 1st click: no animation
+	'It is really delicious 🥰',
+	'That was good ❤️‍🔥',
+	'I think this is good ☺️',
+	'There are a lot of seeds 🤢',
+	'Are you the God of seeds? 👽'
+];
+var eatSeedsHideTimer = null;
+
+function renderEatSeedsButton() {
+	var player = PlayerData.getPlayer();
+	var eaten  = player ? (player.seedsEaten || 0) : 0;
+	var wrap   = document.getElementById('eatSeedsWrap');
+	if (!player || eaten >= EAT_SEEDS_MAX) {
+		// Keep it visible while the last balloon is still showing
+		if (!wrap.classList.contains('eat-seeds-finishing')) wrap.style.display = 'none';
+		return;
+	}
+	wrap.style.display = 'flex';
+	document.getElementById('eatSeedsBtn').disabled = player.goldenSeeds < 1;
+}
+
+function eatSeedsClick() {
+	var count = PlayerData.eatSeed();
+	if (!count) return;
+
+	var wrap    = document.getElementById('eatSeedsWrap');
+	var btn     = document.getElementById('eatSeedsBtn');
+	var balloon = document.getElementById('eatSeedsBalloon');
+	var msg     = EAT_SEEDS_MESSAGES[count - 1];
+
+	if (count >= EAT_SEEDS_MAX) {
+		wrap.classList.add('eat-seeds-finishing');
+		btn.disabled = true;
+		btn.classList.add('eat-seeds-btn-vanish');
+	}
+
+	if (msg) {
+		balloon.textContent = msg;
+		balloon.classList.remove('eat-seeds-balloon-show');
+		void balloon.offsetWidth; // restart the CSS animation
+		balloon.classList.add('eat-seeds-balloon-show');
+	}
+
+	clearTimeout(eatSeedsHideTimer);
+	if (count >= EAT_SEEDS_MAX) {
+		eatSeedsHideTimer = setTimeout(function () {
+			wrap.classList.remove('eat-seeds-finishing');
+			btn.classList.remove('eat-seeds-btn-vanish');
+			balloon.classList.remove('eat-seeds-balloon-show');
+			wrap.style.display = 'none';
+			showSeedNotification('Root Tower unlocked! It is now in your turret shop 🌳');
+		}, 2600);
+	}
+
+	updatePlayerHud();
+	renderProgressionScreen();
+	renderMapGrid();
 }
 
 function renderProgressionItems(category, items, containerId) {
@@ -2485,7 +2958,9 @@ function btnUpgradeTurretClick() {
 				if(turretPos[i].level <= 7){
 					//Level up before upgrade the turret.
 					turretPos[i].level++;
-					upgradeTurretData(turretPos[i]);
+					withoutRootBuff(turretPos[i], upgradeTurretData);
+					// a devoured tower always uses its Root Tower's range
+					if (turretPos[i].rootPhantom) turretPos[i].rootPhantom.range = turretPos[i].range;
 					refreshPulseAuras(); // a scanner's aura (and range) grows with its level
 					//Money reduce
 					currentCash = currentCash - turretUpgradeCost;
@@ -2552,7 +3027,8 @@ function openBranchChoice(turret) {
 function confirmBranchChoice(branchId) {
 	var turret = branchTurret;
 	if (!turret || !TURRET_DEFS[turret.type].branches[branchId]) return;
-	applyTurretBranch(turret, branchId);
+	withoutRootBuff(turret, function (t) { applyTurretBranch(t, branchId); });
+	if (turret.rootPhantom) turret.rootPhantom.range = turret.range;
 	refreshPulseAuras();
 	closeBranchChoice();
 	// refresh the info panel and range circle for the new stats
@@ -2629,27 +3105,8 @@ function btnSellTurretClick(){
 			//Get Current turret upgrade sell price.
 			var turretSellPrice = getTurretSellPrice(turretPos[i].type, turretUpgradeCosts(turretPos[i].type, turretPos[i].level - 1));
 			console.log("Turret " + turretName(turretPos[i].type) + " sold for " + turretSellPrice + ".");
-			//Hide upgrade info screen
-			document.getElementById("registrationForm").style.display = "none";
-			hideRangeIndicator();
-			//Remove selected turret.
-			if (turretPos[i].overheatBar) {
-				document.body.removeChild(turretPos[i].overheatBar);
-			}
-			if (turretPos[i].ammoLoadBar) {
-				document.body.removeChild(turretPos[i].ammoLoadBar);
-			}
-			if (turretPos[i].pendingMissiles) {
-				for (var p = 0; p < turretPos[i].pendingMissiles.length; p++) {
-					var pm = turretPos[i].pendingMissiles[p];
-					if (pm.projectileEl && pm.projectileEl.parentNode) {
-						document.body.removeChild(pm.projectileEl);
-					}
-				}
-			}
-			document.body.removeChild(turretPos[i].htmlElement);
-			turretPos.splice(i, 1);
-			refreshPulseAuras(); // towers it was boosting lose the bonus
+			//Remove selected turret (also hides its upgrade panel).
+			removeTurret(turretPos[i]);
 			//Increases money.
 			currentCash += turretSellPrice;
 			updateStatus();

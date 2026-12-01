@@ -47,7 +47,7 @@ function initTouchDragForCard(card) {
 		// Create real turretdrag element off-screen; ghost is what user sees
 		var turretD = document.createElement("div");
 		turretD.setAttribute("id", turretType + ":" + turretCounter++);
-		turretD.setAttribute("class", "turretdrag");
+		turretD.setAttribute("class", "turretdrag" + (turretSizeTiles(turretType) > 1 ? " turret-large" : ""));
 		turretD.style.backgroundImage = turretImage(turretType);
 		turretD.style.left = "-200px";
 		turretD.style.top  = "-200px";

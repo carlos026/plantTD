@@ -24,7 +24,10 @@ var UnlockCatalog = (function () {
         { id: "railCannon",   name: "Rail Cannon",    locked: false },
         { id: "missile",      name: "Missile Turret", locked: true, cost: 3 },
         { id: "archery",      name: "Archery Turret", locked: true, cost: 1 },
-        { id: "pulseScanner", name: "Pulse Scanner",  locked: false }
+        { id: "pulseScanner", name: "Pulse Scanner",  locked: false },
+        // Secret tower: not sold with seeds (never shown in Progression). Unlocked by eating
+        // EAT_SEEDS_MAX seeds with the "Eat seeds!" button (see PlayerData.eatSeed).
+        { id: "rootTower",    name: "Root Tower",     locked: true, secret: true }
     ];
 
     // ids match DIFFICULTIES keys; difficulties not listed here are always available

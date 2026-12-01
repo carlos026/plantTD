@@ -491,8 +491,86 @@ const TURRET_DEFS = {
 		onShoot: function(turret, minion, style) {
 			return 0;
 		}
+	},
+	rootTower: {
+		name: "Root Tower",
+		description: "An ancient tree that awakens at the start of every wave: it doubles a nearby tower's damage or plants a root barrier that traps every enemy, bosses included, until the wave ends.",
+		specials: [
+			"No damage, takes 2x2 tiles",
+			"Effects last until the wave ends",
+			"Stun every enemies, bosses and aircraft can be trapped"
+		],
+		color: "#7cb342", // Moss Green
+		image: "url('img/tw/root-tower.png')",
+		sound: "sound/scanner.wav", // played when its skill triggers
+		value: 5000,
+		rangeTiles: 4,
+		damage: 0,
+		critChance: 0,
+		canCrit: false,
+		support: true,
+		targeting: false,
+		sizeTiles: 2,    // footprint in tiles per side (2 = 2x2)
+		waveSkill: true, // acts once at the start of each wave instead of shooting (see rootTowersWaveStart)
+		// skillChance: % chance the skill triggers on a wave / buffTargets: towers buffed by "buff"
+		// skills: what a triggered skill can do (one is picked at random among those possible)
+		skillChance: ROOT_SKILL_CHANCE,
+		buffTargets: 1,
+		skills: ["buff", "barrier"],
+		cooldown: function(level) { return 0; },
+		animationCooldown: function(level) { return 0; },
+		upgradeCostMult: function(level) { return 0.2; },
+		upgrade: function(level) { return { dmg: 0, rng: 0.02 }; },
+		branchLevel: 5,
+		branches: {
+			ancientGrove: {
+				name: "Ancient Grove",
+				summary: "Every wave doubles the damage of 2 towers",
+				description: "The grove always awakens: every wave it doubles the damage of 2 towers in range. It no longer plants barriers.",
+				chooseBonus: { dmg: 0, rng: 0 },
+				upgrade: function(level) { return { dmg: 0, rng: 0.02 }; },
+				skillChance: 100,
+				buffTargets: 2,
+				skills: ["buff"],
+				extraStats: ["Skill chance: 100%", "Buffs 2 towers per wave (x" + ROOT_BUFF_DAMAGE_MULT + " damage)"],
+				critChance: 0,
+				targets: 1
+			},
+			rootDevourer: {
+				name: "Root Devourer",
+				summary: "Plants a root or devours a tower and fights as it",
+				description: "Each wave it plants a root barrier or sacrifices a tower in range (it never comes back) to fight as it until the wave ends: x" + ROOT_DEVOURER_DAMAGE_MULT + " damage, the Root Tower's range, " + ROOT_DEVOURER_STUN_CHANCE + "% stun per hit. A devoured Missile Turret needs no ammo and a Storm Cannon never overheats.",
+				chooseBonus: { dmg: 0, rng: 0 },
+				upgrade: function(level) { return { dmg: 0, rng: 0.02 }; },
+				skillChance: ROOT_SKILL_CHANCE,
+				skills: ["barrier", "absorb"],
+				extraStats: [
+					"Skill chance: " + ROOT_SKILL_CHANCE + "%",
+					"Devoured tower: x" + ROOT_DEVOURER_DAMAGE_MULT + " damage, Root Tower range",
+					ROOT_DEVOURER_STUN_CHANCE + "% stun per hit (" + ROOT_DEVOURER_STUN_TICKS / 100 + " s), stun immunity respected",
+					"A devoured Chaotic Tempest fires at most once every " + ROOT_DEVOURER_TEMPEST_MIN_COOLDOWN / 100 + " s",
+					"The devoured tower is lost for good"
+				],
+				critChance: 0,
+				targets: 1
+			}
+		},
+		onShoot: function(turret, minion, style) {
+			return 0;
+		}
 	}
 };
+
+// Tiles per side a turret type takes (1 = a single tile, 2 = 2x2)
+function turretSizeTiles(type) {
+	return TURRET_DEFS[type].sizeTiles || 1;
+}
+
+// A turret's skill setting: its branch's value when the branch sets it, otherwise the type's
+function getTurretSetting(turret, key) {
+	var branch = getTurretBranch(turret);
+	return (branch && branch[key] !== undefined) ? branch[key] : TURRET_DEFS[turret.type][key];
+}
 
 // "+10%, +13%, +16%, +20%" for a { level: bonus } table (function declarations are hoisted, so TURRET_DEFS can use it)
 function formatPulseBonus(table) {
@@ -520,7 +598,10 @@ function getTurretShotCooldown(type, level, turret){
 		var atBranchLevel = def.cooldown(def.branchLevel);
 		cooldown = Math.round(atBranchLevel - (atBranchLevel - cooldown) * branch.cooldownImprove);
 	}
-	return (branch && branch.cooldownMult) ? Math.round(cooldown * branch.cooldownMult) : cooldown;
+	if (branch && branch.cooldownMult) cooldown = Math.round(cooldown * branch.cooldownMult);
+	// minShotCooldown: a floor set on the turret object itself (a Chaotic Tempest devoured by a Root Tower)
+	if (turret && turret.minShotCooldown) cooldown = Math.max(cooldown, turret.minShotCooldown);
+	return cooldown;
 }
 
 function getTurretAnimationCooldown(type, level){
@@ -860,6 +941,7 @@ function refreshPulseAuras() {
 		for (var t = 0; t < turretPos.length; t++) {
 			var target = turretPos[t];
 			if (TURRET_DEFS[target.type].support) continue;
+			if (target.rootHost) continue; // a devoured tower always uses the Root Tower's own range
 			if (euclidDistance(scanners[s].x, target.x, scanners[s].y, target.y) > scanners[s].range) continue;
 			target.rangeBonus = Math.max(target.rangeBonus, aura.range);
 			target.critBonus = Math.max(target.critBonus, aura.crit);
@@ -1066,10 +1148,14 @@ function updateAmmoQueueUI(turret) {
 function updateTurretInfo(turret){
     document.getElementById("upgTurretId").value = turret.htmlElement.id;
     var turretBranch = getTurretBranch(turret);
-    document.getElementById("upgName").innerText = turretName(turret.type) + (turretBranch ? " - " + turretBranch.name : "");
+    // Root Devourer: while a devoured tower fights inside it, show that tower's name and damage
+    var absorbed = turret.rootPhantom || null;
+    document.getElementById("upgName").innerText = turretName(turret.type) + (turretBranch ? " - " + turretBranch.name : "") +
+        (absorbed ? " (devoured " + turretName(absorbed.type) + ")" : "");
     document.getElementById("upgLevel").innerText = turret.level;
-    document.getElementById("damageRow").style.display = TURRET_DEFS[turret.type].support ? "none" : "flex";
-    document.getElementById("upgDamage").innerText = turret.damage;
+    document.getElementById("damageRow").style.display = (TURRET_DEFS[turret.type].support && !absorbed) ? "none" : "flex";
+    document.getElementById("upgDamage").innerText = absorbed ? absorbed.damage + " (x" + ROOT_DEVOURER_DAMAGE_MULT + ")"
+        : turret.damage + (turret.rootBuffed ? " (Root x" + ROOT_BUFF_DAMAGE_MULT + ")" : "");
     var critChance = getTurretCritChance(turret);
     document.getElementById("upgCritRow").style.display = critChance > 0 ? "flex" : "none";
     document.getElementById("upgCritChance").innerText = critChance + "%" + (turret.critBonus ? " (+" + turret.critBonus + "%)" : "");
@@ -1079,7 +1165,8 @@ function updateTurretInfo(turret){
     /*document.getElementById("pulseBonusRow").style.display = pulseBonusText ? "flex" : "none";
     document.getElementById("pulseBonusLabel").innerText = turret.type === "pulseScanner" ? "Aura" : "Pulse bonus";
     document.getElementById("pulseBonus").innerText = pulseBonusText;*/
-    document.getElementById("upgCooldown").innerText = (getTurretShotCooldown(turret.type, turret.level, turret) / 100).toFixed(2) + " s";
+    document.getElementById("upgCooldown").innerText = TURRET_DEFS[turret.type].waveSkill ? "Each wave (" + getTurretSetting(turret, "skillChance") + "%)"
+        : (getTurretShotCooldown(turret.type, turret.level, turret) / 100).toFixed(2) + " s";
     if (turret.type === "stormCannon") {
         var pct = Math.round((turret.overheat / STORM_OVERHEAT_MAX) * 100);
         document.getElementById("upgOverheat").innerText = pct + "%" + (turret.overheated ? " (Overheated)" : "");

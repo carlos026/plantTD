@@ -95,8 +95,9 @@ All towers can be upgraded up to **level 8**. Damage and range are always whole 
 | Missile Turret | $2000 | 20% | Prioritizes airplanes; homing missiles with an ammo queue — see [Missile Ammo Queue](#missile-ammo-queue). **5× damage vs airplanes** |
 | Archery Turret | $250 | **35%** | Homing arrows with unlimited ammo — see [Archery Multi-Shot](#archery-multi-shot) |
 | Pulse Scanner | $500 | — | Support tower, **no damage**: a spinning antenna whose radar pulse reveals camouflaged enemies — see [Pulse Scanner](#pulse-scanner) |
+| Root Tower 🔒 | $5000 | — | Support tower, **no damage**, takes **2×2 tiles**: at the start of every wave it doubles a nearby tower's damage or traps enemies with a root barrier — see [Root Tower](#root-tower) |
 
-Missile and Archery are **locked** at first and must be unlocked in Progression. The Pulse Scanner is available from the start (it is the only answer to the [Stealth Tank](#stealth-tank)).
+Missile and Archery are **locked** at first and must be unlocked in Progression. The Pulse Scanner is available from the start (it is the only answer to the [Stealth Tank](#stealth-tank)). The Root Tower is a secret: it unlocks after eating 6 seeds with the **Eat seeds!** button on the Progression screen.
 
 ### Target Priority
 
@@ -164,6 +165,29 @@ A support tower that **deals no damage**. It is drawn with two sprites: a fixed 
 
 - Overdrive adds **percentage points** to the tower's own crit chance (towers with no crit chance get that chance outright; a critical adds the base damage once more). The Blizzard Tower has no crit mechanic, so it gains nothing from Overdrive.
 - Bonuses of several scanners **don't stack**: each tower keeps the strongest one covering it. Scanners are never boosted themselves.
+
+### Root Tower
+
+A secret support tower (`img/tw/root-tower.png`) that **deals no damage** and takes **2×2 tiles**. All four tiles must be off the road and free. Range is 4 tiles from the middle of the tree, growing by `0.02` per upgrade like other towers. It never shoots: at the **start of every wave** it always uses one of its skills (picked at random among those possible right now; the chance is `ROOT_SKILL_CHANCE`, set to 100%). It skips a wave only when no skill is possible, for example no tower in range and no road in range. **Every effect lasts until that wave ends.** A green popup above the tree says what it did.
+
+- **Buff:** doubles the damage of a tower in range (it glows green). Upgrades bought during the wave still add to the tower's normal damage.
+- **Root barrier:** plants a root on a road tile in range. **Every** enemy that walks onto it is trapped (speed 0) until the wave ends, including bosses, airplanes and stun-immune enemies. A Medic Truck can't cleanse it. Safety net: if every enemy left in the wave is trapped and their total HP (shield included) hasn't gone down for 5 s, because no tower reaches or hurts them, the roots let go so the wave can still end (`ROOT_STALL_RELEASE_TICKS`).
+
+| Path (level 5) | Skill chance | Skills |
+|---|---|---|
+| Base (levels 1–4) | 100% | Buff 1 tower **or** root barrier |
+| Ancient Grove | 100% | Buffs **2** towers every wave (no barriers) |
+| Root Devourer | 100% | Root barrier **or** devour a tower |
+
+**Devour (Root Devourer):** a tower in range is **sacrificed for good** (it never comes back) and the Root Tower fights as that tower until the wave ends. The devoured tower is drawn in the middle of the tree.
+
+- It keeps the devoured tower's attack pattern, branch, level and target mode (e.g. Blizzard freezes everything, Toxic poisons, Chaotic Tempest hits every enemy).
+- Its damage is **×3** the devoured tower's normal (unbuffed) damage. It always uses the **Root Tower's range**, and Pulse Scanner bonuses don't change it.
+- Every hit has a **5% chance to stun for 1 s**, rolled per enemy hit (each target of a multi-target shot, each enemy in a Blizzard wave, on impact for missiles and arrows). Stun immunity is respected (airplanes, bosses, `immuneStun` enemies), and a longer stun already running is never shortened.
+- A devoured **Missile Turret** needs no ammo, and a devoured **Storm Cannon** never overheats. A devoured **Chaotic Tempest** therefore waits at least **3 s** between discharges (`ROOT_DEVOURER_TEMPEST_MIN_COOLDOWN`); otherwise it would hit every enemy in range every 0.1 s.
+- Its damage counts for the Root Tower in DMG STATS and on the results screen. Selling the Root Tower mid-wave ends the effect early.
+
+Tuning lives in `js/constants.js` (`ROOT_*`).
 
 ## Enemies
 
@@ -299,6 +323,13 @@ Golden Seeds are spent on the **PROGRESSION** screen (from map selection) to per
 | Very Hard difficulty | 2 seeds |
 
 Only unlocked towers appear in the in-game shop. Costs are configured in `js/unlock-catalog.js`.
+
+The Progression screen also has an **Eat seeds!** button. Each click eats one Golden Seed and shows a message balloon. After the 6th seed the button disappears for good and the secret [Root Tower](#root-tower) is unlocked.
+
+Owning the Root Tower also changes the menus:
+
+- **Menu music:** `sound/MainMenuTheme.mp3` starts the moment the tower is unlocked. It loops on the menu screens (map selection, Progression, difficulty) until a level is selected, then the level's own soundtrack takes over. It follows the **Music** volume setting. If the browser blocks autoplay (for example right after a page reload), it starts on the first click or key press.
+- **Green theme:** the screens switch from bluish to greenish tones (the `body.root-theme` class in `board.css`), in the menus and in game.
 
 ## Pausing
 

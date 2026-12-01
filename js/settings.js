@@ -40,6 +40,7 @@ function applyEffectsVolume(audio) {
 
 function applyMusicVolume() {
 	soundtrack.volume = GameSettings.get("musicVolume") / 100;
+	menuMusic.volume = soundtrack.volume; // Root Tower menu theme
 }
 
 function applyEffectsVolumeToTurrets() {

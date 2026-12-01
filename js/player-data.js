@@ -32,6 +32,9 @@ var StorageAdapter = (function () {
     };
 })();
 
+// Seeds the "Eat seeds!" button (Progression screen) eats before it disappears and unlocks the Root Tower
+var SEEDS_TO_EAT = 6;
+
 // ── PlayerData public API ──────────────────────────────────────────────────
 var PlayerData = (function () {
     var _player = null;
@@ -65,6 +68,8 @@ var PlayerData = (function () {
         if (!Array.isArray(data.unlockedDifficulties)) {
             data.unlockedDifficulties = [];
         }
+        // Profiles that ate every seed before the Root Tower existed get it now
+        _unlockRootTowerIfEarned(data);
         // Migration: profiles created before the tutorial already know the game
         if (typeof data.tutorialDone !== 'boolean') {
             data.tutorialDone = true;
@@ -129,6 +134,26 @@ var PlayerData = (function () {
     }
 
     /**
+     * Consumes one golden seed for the "Eat seeds!" easter egg and persists.
+     * Eating the last one (SEEDS_TO_EAT) unlocks the Root Tower.
+     * Returns the new eat count, or 0 if nothing was eaten.
+     */
+    function eatSeed() {
+        if (!_player || _player.goldenSeeds < 1 || (_player.seedsEaten || 0) >= SEEDS_TO_EAT) return 0;
+        _player.goldenSeeds -= 1;
+        _player.seedsEaten = (_player.seedsEaten || 0) + 1;
+        _unlockRootTowerIfEarned(_player);
+        savePlayer();
+        return _player.seedsEaten;
+    }
+
+    function _unlockRootTowerIfEarned(player) {
+        if ((player.seedsEaten || 0) >= SEEDS_TO_EAT && player.unlockedTowers.indexOf("rootTower") === -1) {
+            player.unlockedTowers.push("rootTower");
+        }
+    }
+
+    /**
      * Flags the first-time tutorial as seen and persists.
      */
     function markTutorialDone() {
@@ -150,6 +175,7 @@ var PlayerData = (function () {
         savePlayer:     savePlayer,
         updateScore:    updateScore,
         addGoldenSeeds: addGoldenSeeds,
+        eatSeed:        eatSeed,
         markTutorialDone: markTutorialDone,
         getPlayer:      getPlayer
     };

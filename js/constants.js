@@ -73,6 +73,21 @@ const PULSE_REVEAL_TICKS = 150;
 const PULSE_AMPLIFIER_RANGE_BONUS = { 5: 10, 6: 13, 7: 16, 8: 20 }; // range (%)
 const PULSE_OVERDRIVE_CRIT_BONUS = { 5: 5, 6: 7, 7: 9, 8: 12 };     // crit chance (percentage points)
 const SNIPER_CRIT_CHANCE = 10; // Machine Gun - Sniper branch
+// Root Tower (2x2 tiles, unlocked by eating 6 seeds on the Progression screen). At the start of every wave it
+// either doubles a nearby tower's damage, plants a root barrier on the path or (Root Devourer) absorbs a nearby
+// tower. Every effect lasts until that wave ends. ROOT_SKILL_CHANCE: % chance the skill triggers each wave (always).
+const ROOT_SKILL_CHANCE = 100;
+const ROOT_BUFF_DAMAGE_MULT = 2;
+const ROOT_BARRIER_CHARGES = Infinity;    // enemies a barrier can trap before it is used up (every enemy, bosses included)
+// If every enemy left in the wave is trapped and their total HP has not gone down for this many ticks
+// (no tower can reach or hurt them), the roots let go so the wave can still end (500 = 5 s)
+const ROOT_STALL_RELEASE_TICKS = 500;
+const ROOT_DEVOURER_DAMAGE_MULT = 3;      // damage of the absorbed tower
+const ROOT_DEVOURER_STUN_CHANCE = 5;      // % per hit, never on stun immune enemies
+const ROOT_DEVOURER_STUN_TICKS = 100;     // 1 s
+// A devoured Chaotic Tempest never overcharges, so it would fire its full-range discharge every 0.1 s:
+// it waits at least this many ticks between discharges instead (300 = 3 s)
+const ROOT_DEVOURER_TEMPEST_MIN_COOLDOWN = 300;
 const MIN_SPAWN_INTERVAL = 40;
 const MAX_SPAWN_INTERVAL = 160;
 const BOSS_LIVES_COST = 5;

@@ -246,13 +246,35 @@ function isPlaneMinion(minionElement) {
 	return minionElement._isPlane === true;
 }
 
-function stunMinion(minionElement, duration) {
-	if (isPlaneMinion(minionElement)) return;
-	if (minionElement._isBoss) return; // every boss is stun immune
+// Aircraft, every boss and enemies whose profile sets immuneStun ignore stuns (and Root Tower traps)
+function isStunImmune(minionElement) {
+	if (isPlaneMinion(minionElement)) return true;
+	if (minionElement._isBoss) return true;
 	var p = getEnemyProfile(minionElement);
-	if (p && p.immuneStun) return;
+	return !!(p && p.immuneStun);
+}
+
+function stunMinion(minionElement, duration) {
+	if (isStunImmune(minionElement)) return;
 	minionElement._stunned = duration;
 }
+
+// ROOT TOWER TRAP
+// A root barrier holds the enemy in place until the wave ends (see rootTowersWaveEnd). Every enemy can be
+// trapped (bosses, aircraft and stun immune ones too) and it is not a debuff: a Medic Truck can't cleanse it.
+// Returns false when the enemy is already trapped.
+function rootMinion(minionElement) {
+	if (minionElement._rooted) return false;
+	minionElement._rooted = true;
+	minionElement.classList.add("root-trapped");
+	return true;
+}
+
+function releaseRootedMinion(minionElement) {
+	minionElement._rooted = false;
+	minionElement.classList.remove("root-trapped");
+}
+// END ROOT TOWER TRAP
 
 // damage (per tick) and sourceTurret are optional: without them the base poison damage is used
 function toxicMinion(minionElement, duration, damage, sourceTurret) {
@@ -361,6 +383,7 @@ function removeDebuffs(minionElement, hpBarElement) {
 }
 
 function getMinionSpeed(minionElement) {
+	if (minionElement._rooted) return 0;
 	if (isPlaneMinion(minionElement)) {
 		if (hasDebuff(FROZEN_STATUS_ATTRIBUTE, minionElement)) {
 			return PLANE_FROZEN_SPEED * enemySpeedMult();
