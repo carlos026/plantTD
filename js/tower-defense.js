@@ -2005,7 +2005,7 @@ function processPendingMissiles() {
 				if (missile.critical) showCriticalPopup(missile.minionElement, missile.damage);
 				if (missile.minionElement.style.display !== "none") rootDevourerStun(turretPos[i], missile.minionElement);
 				if (isArrow) {
-					createProjectileImpact(missile.minionElement, "arrow-impact", 300);
+					createProjectileImpact(missile.minionElement, missile.hawkeye ? "arrow-impact hawkeye-impact" : "arrow-impact", 300);
 				} else {
 					turretPos[i].audioFileImpact.currentTime = 0;
 					turretPos[i].audioFileImpact.play();
@@ -2356,8 +2356,10 @@ function anyTurretsInRange(minion, x, y) {
 						var arrowCrit = lastHitCritical;
 						var arrowDmg = (arrowRoll + turretPos[i].damage) * getDamageMultiplier(candidates[ti].el, "archery");
 						if (isCritOnly(candidates[ti].el) && !arrowCrit) arrowDmg = 0;
-						var arrowEl = createProjectileEl("arrow-projectile", arrowStartX, arrowStartY);
-						turretPos[i].pendingMissiles.push({ minionElement: candidates[ti].el, damage: arrowDmg, timer: 20, duration: 20, projectileEl: arrowEl, startX: arrowStartX, startY: arrowStartY, critical: arrowCrit });
+						// visual only: the Hawkeye branch shoots a highlighted arrow
+						var isHawkeye = turretPos[i].branch === "hawkeye";
+						var arrowEl = createProjectileEl(isHawkeye ? "arrow-projectile hawkeye-arrow" : "arrow-projectile", arrowStartX, arrowStartY);
+						turretPos[i].pendingMissiles.push({ minionElement: candidates[ti].el, damage: arrowDmg, timer: 20, duration: 20, projectileEl: arrowEl, startX: arrowStartX, startY: arrowStartY, critical: arrowCrit, hawkeye: isHawkeye });
 					}
 					updateTurretCooldownPostShooting(turretPos[i]);
 				}
@@ -2378,10 +2380,12 @@ function anyTurretsInRange(minion, x, y) {
 			if(turretPos[i].type == "laser"){
 				turretPos[i].htmlElement.style.borderTop = "1px solid #ff0000";
 				turretPos[i].htmlElement.style.borderRadius = "10px/10px";
+				// visual only: the Precision Beam branch fires a heavy red beam
+				if (turretPos[i].branch === "precision") createPrecisionBeam(turretPos[i], minion);
 			}
 			if(turretPos[i].type == "flamethrower"){
-				turretPos[i].htmlElement.style.borderTop = "8px solid #b00101";
-				turretPos[i].htmlElement.style.borderRadius = "10px/10px";
+				// visual only: flame jet from the nozzle to the target
+				createFlameBurst(turretPos[i], minion);
 			}
 			if(turretPos[i].type == "stormCannon"){
 				turretPos[i].htmlElement.style.borderTop = "3px solid #0905eb";
@@ -2390,12 +2394,12 @@ function anyTurretsInRange(minion, x, y) {
 				if (turretPos[i].branch === "chaoticTempest") createElectricShock(minion);
 			}
 			if(turretPos[i].type == "toxic"){
-				turretPos[i].htmlElement.style.borderTop = "3px solid #4CAF50";
-				turretPos[i].htmlElement.style.borderRadius = "20px/20px";
+				// visual only: a glob of goo is lobbed at the target
+				createToxicGoo(turretPos[i], minion);
 			}
 			if (turretPos[i].type == "railCannon") {
-				turretPos[i].htmlElement.style.borderTop = "3px solid #6600ff";
-				turretPos[i].htmlElement.style.borderRadius = "20px/20px";
+				// visual only: blue beam, with lightning on Pulverizer (blue) and Annihilator (purple)
+				createRailBeam(turretPos[i], minion);
 				stunMinion(minion, 150 + (turretPos[i].level * 10));
 			}
 			lastHitCritical = false; // turrets without crit chance don't roll at all
@@ -2474,6 +2478,186 @@ function createElectricShock(minionEl) {
 	setTimeout(function() {
 		if (shock.parentNode) document.body.removeChild(shock);
 	}, 450);
+}
+
+// Flame jet of a Flamethrower shot (visual only, no gameplay effect). The element sits on the turret
+// center, points its +X axis at the target and its children animate along --len (see board.css).
+const FLAME_NOZZLE_OFFSET = 11;  // px from the turret center to the tip of the barrel
+const FLAME_FX_MIN_GAP = 140;    // real ms between jets on the same target, so 2x+ speed doesn't flood the DOM
+const FLAME_FX_DURATION = 520;   // ms, longest child animation + delay
+
+function createFlameBurst(turretObj, minionEl) {
+	if (minionEl.style.display === "none") return;
+	var now = Date.now();
+	var gapKey = "_flameFx" + turretObj.htmlElement.id;
+	if (now - (minionEl[gapKey] || 0) < FLAME_FX_MIN_GAP) return;
+	minionEl[gapKey] = now;
+
+	var startX = parseInt(turretObj.x) + TURRET_CENTER;
+	var startY = parseInt(turretObj.y) + TURRET_CENTER;
+	var dx = (parseFloat(minionEl.style.left) || 0) + MINION_CENTER - startX;
+	var dy = (parseFloat(minionEl.style.top)  || 0) + MINION_CENTER - startY;
+	var length = Math.max(Math.sqrt(dx * dx + dy * dy) - FLAME_NOZZLE_OFFSET, 14);
+
+	var flame = document.createElement("div");
+	flame.className = "flame-burst" + (turretObj.branch ? " flame-" + turretObj.branch : "");
+	flame.style.left = startX + "px";
+	flame.style.top  = startY + "px";
+	flame.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad) translateX(" + FLAME_NOZZLE_OFFSET + "px)";
+	flame.style.setProperty("--len", length + "px");
+
+	addFlamePart(flame, "flame-jet");
+	addFlamePart(flame, "flame-jet flame-jet-core");
+	addFlamePart(flame, "flame-muzzle");
+	var spread = turretObj.branch === "firestorm" ? 13 : 8;
+	for (var p = 0; p < 7; p++) {
+		var puff = addFlamePart(flame, "flame-puff");
+		puff.style.setProperty("--drift", (Math.random() * 2 - 1) * spread + "px");
+		puff.style.setProperty("--reach", 0.75 + Math.random() * 0.3);
+		puff.style.animationDelay = (p * 0.022) + "s";
+	}
+	for (var e = 0; e < 5; e++) {
+		var ember = addFlamePart(flame, "flame-ember");
+		ember.style.setProperty("--drift", (Math.random() * 2 - 1) * spread * 2 + "px");
+		ember.style.setProperty("--reach", 0.8 + Math.random() * 0.5);
+		ember.style.animationDelay = (Math.random() * 0.12) + "s";
+	}
+	addFlamePart(flame, "flame-smoke");
+	addFlamePart(flame, "flame-impact");
+
+	document.body.appendChild(flame);
+	setTimeout(function() {
+		if (flame.parentNode) flame.parentNode.removeChild(flame);
+	}, FLAME_FX_DURATION);
+}
+
+function addFlamePart(parent, className) {
+	var part = document.createElement("div");
+	part.className = className;
+	parent.appendChild(part);
+	return part;
+}
+
+// Heavy red shot of a Precision Beam laser (visual only, no gameplay effect). Same layout as the
+// flame jet: origin on the turret center, +X towards the target, --len = distance to it.
+const BEAM_NOZZLE_OFFSET = 12; // px from the turret center to the tip of the barrel
+const BEAM_FX_DURATION = 520;  // ms, longest child animation + delay
+
+function createPrecisionBeam(turretObj, minionEl) {
+	if (minionEl.style.display === "none") return null;
+	var startX = parseInt(turretObj.x) + TURRET_CENTER;
+	var startY = parseInt(turretObj.y) + TURRET_CENTER;
+	var dx = (parseFloat(minionEl.style.left) || 0) + MINION_CENTER - startX;
+	var dy = (parseFloat(minionEl.style.top)  || 0) + MINION_CENTER - startY;
+	var length = Math.max(Math.sqrt(dx * dx + dy * dy) - BEAM_NOZZLE_OFFSET, 14);
+
+	var beam = document.createElement("div");
+	beam.className = "precision-beam";
+	beam.style.left = startX + "px";
+	beam.style.top  = startY + "px";
+	beam.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad) translateX(" + BEAM_NOZZLE_OFFSET + "px)";
+	beam.style.setProperty("--len", length + "px");
+
+	addFlamePart(beam, "beam-glow");
+	addFlamePart(beam, "beam-core");
+	addFlamePart(beam, "beam-muzzle");
+	addFlamePart(beam, "beam-flare");
+	addFlamePart(beam, "beam-ring");
+	for (var s = 0; s < 8; s++) {
+		var spark = addFlamePart(beam, "beam-spark");
+		spark.style.setProperty("--spark-rot", (s * 45 + Math.random() * 30 - 15) + "deg");
+		spark.style.setProperty("--spark-reach", (12 + Math.random() * 12) + "px");
+	}
+
+	document.body.appendChild(beam);
+	setTimeout(function() {
+		if (beam.parentNode) beam.parentNode.removeChild(beam);
+	}, BEAM_FX_DURATION);
+	return beam;
+}
+
+// Rail Cannon shot: the heavy beam recolored (see .rail-beam), plus lightning on the specializations
+function createRailBeam(turretObj, minionEl) {
+	var beam = createPrecisionBeam(turretObj, minionEl);
+	if (!beam) return;
+	beam.classList.add("rail-beam");
+	if (!turretObj.branch) return;
+	beam.classList.add("rail-" + turretObj.branch);
+
+	var length = parseFloat(beam.style.getPropertyValue("--len"));
+	// arcs crackling around the beam
+	for (var a = 0; a < 3; a++) {
+		addLightning(beam, 0, length, 11).style.animationDelay = (a * 0.07) + "s";
+	}
+	// bolts bursting out of the point of impact
+	for (var b = 0; b < 5; b++) {
+		var bolt = addLightning(beam, length, 18 + Math.random() * 10, 5);
+		bolt.style.setProperty("--bolt-rot", (b * 72 + Math.random() * 40) + "deg");
+		bolt.style.animationDelay = (0.04 + Math.random() * 0.1) + "s";
+	}
+}
+
+// Jagged line starting at x = left, going "length" px along +X and zig-zagging up to "jitter" px
+function addLightning(parent, left, length, jitter) {
+	var ns = "http://www.w3.org/2000/svg";
+	var svg = document.createElementNS(ns, "svg");
+	svg.setAttribute("class", "rail-bolt");
+	svg.setAttribute("width", length);
+	svg.setAttribute("height", 1);
+	svg.style.left = left + "px";
+	var steps = Math.max(Math.round(length / 9), 3);
+	var points = "0,0";
+	for (var p = 1; p < steps; p++) {
+		points += " " + (length * (p + Math.random() * 0.8 - 0.4) / steps) + "," + (jitter * (Math.random() * 2 - 1));
+	}
+	points += " " + length + ",0";
+	var line = document.createElementNS(ns, "polyline");
+	line.setAttribute("points", points);
+	svg.appendChild(line);
+	parent.appendChild(svg);
+	return svg;
+}
+
+// Goo thrown by a Toxic Tower shot (visual only: damage and poison are applied instantly by the shot).
+// Same layout as the flame jet: origin on the turret center, +X towards the target, --len = distance to it.
+const GOO_NOZZLE_OFFSET = 10; // px from the turret center to the tip of the barrel
+const GOO_FX_DURATION = 750;  // ms, longest child animation + delay
+
+function createToxicGoo(turretObj, minionEl) {
+	if (minionEl.style.display === "none") return;
+	var startX = parseInt(turretObj.x) + TURRET_CENTER;
+	var startY = parseInt(turretObj.y) + TURRET_CENTER;
+	var dx = (parseFloat(minionEl.style.left) || 0) + MINION_CENTER - startX;
+	var dy = (parseFloat(minionEl.style.top)  || 0) + MINION_CENTER - startY;
+	var length = Math.max(Math.sqrt(dx * dx + dy * dy) - GOO_NOZZLE_OFFSET, 14);
+
+	var goo = document.createElement("div");
+	goo.className = "toxic-goo";
+	goo.style.left = startX + "px";
+	goo.style.top  = startY + "px";
+	goo.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad) translateX(" + GOO_NOZZLE_OFFSET + "px)";
+	goo.style.setProperty("--len", length + "px");
+
+	addFlamePart(goo, "goo-spit");
+	// the glob and the smaller drops trailing it
+	addFlamePart(goo, "goo-blob");
+	for (var d = 1; d <= 4; d++) {
+		var drop = addFlamePart(goo, "goo-blob goo-drop");
+		drop.style.setProperty("--size", (10 - d * 1.5) + "px");
+		drop.style.setProperty("--drift", (Math.random() * 8 - 4) + "px");
+		drop.style.animationDelay = (d * 0.028) + "s";
+	}
+	addFlamePart(goo, "goo-splat");
+	for (var s = 0; s < 7; s++) {
+		var bit = addFlamePart(goo, "goo-bit");
+		bit.style.setProperty("--bit-rot", (s * 51 + Math.random() * 30) + "deg");
+		bit.style.setProperty("--bit-reach", (11 + Math.random() * 11) + "px");
+	}
+
+	document.body.appendChild(goo);
+	setTimeout(function() {
+		if (goo.parentNode) goo.parentNode.removeChild(goo);
+	}, GOO_FX_DURATION);
 }
 
 function createFrostBurst(turretObj) {

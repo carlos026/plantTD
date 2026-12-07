@@ -137,8 +137,6 @@ const TURRET_DEFS = {
 			}
 		},
 		onShoot: function(turret, minion, style) {
-			style.borderTop = "8px solid #b00101";
-			style.borderRadius = "10px/10px";
 			var branch = getTurretBranch(turret);
 			if (branch && branch.burn) burnMinion(minion, turret);
 			return extraCritDamage(turret, 0);
@@ -205,7 +203,7 @@ const TURRET_DEFS = {
 		sound: "sound/Toxic.wav",
 		value: 800,
 		rangeTiles: 7,
-		damage: 400,
+		damage: 500,
 		critChance: 20,
 		cooldown: function(level) { return 201 - (level * 10); },
 		animationCooldown: function(level) { return 0; },
@@ -239,8 +237,6 @@ const TURRET_DEFS = {
 			}
 		},
 		onShoot: function(turret, minion, style) {
-			style.borderTop = "3px solid #4CAF50";
-			style.borderRadius = "20px/20px";
 			var branch = getTurretBranch(turret);
 			var poisonDuration = 125 + (turret.level * 20);
 			toxicMinion(minion, poisonDuration, getToxicPoisonDamage(turret), turret);
@@ -319,7 +315,7 @@ const TURRET_DEFS = {
 				summary: "x2 damage, longer range, growing stun",
 				description: "Twice the damage and a much longer reach, with a stun that gets far longer every level. The cooldown improves more slowly with levels.",
 				chooseBonus: { dmg: 1.0, rng: 0.5 },
-				upgrade: function(level) { return { dmg: 0.2, rng: 0.2 }; },
+				upgrade: function(level) { return { dmg: 0.3, rng: 0.2 }; },
 				cooldownImprove: RAIL_PULVERIZER_COOLDOWN_IMPROVE,
 				stunTicks: function(level) { return 150 + level * 100; },
 				extraStats: ["Stun: 1,5s + 1s per level (default 0,5s)", "Cooldown gain per level: " + RAIL_PULVERIZER_COOLDOWN_IMPROVE * 100 + "%"],
@@ -340,8 +336,6 @@ const TURRET_DEFS = {
 			}
 		},
 		onShoot: function(turret, minion, style) {
-			style.borderTop = "3px solid #6600ff";
-			style.borderRadius = "20px/20px";
 			var branch = getTurretBranch(turret);
 			stunMinion(minion, (branch && branch.stunTicks) ? branch.stunTicks(turret.level) : 150 + (turret.level * 50));
 			return calculateCriticalHitDamage(30 + getCritBonus(turret), turret.damage);

@@ -769,6 +769,417 @@ p {
   animation: electricBolt 0.35s linear forwards;
 }
 
+/* ── FLAMETHROWER: FLAME JET ───────────────────────── */
+/* Built by createFlameBurst: origin on the nozzle, +X towards the target, --len = distance to it.
+   The palette variables are overridden by the specialization branches. */
+.flame-burst {
+  --flame-core: #fff6c2;
+  --flame-mid: #ffb000;
+  --flame-edge: #fb5607;
+  --flame-tail: #b00101;
+  --flame-width: 20px;
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 52;
+}
+
+/* Inferno: hotter, thicker, white-hot core */
+.flame-burst.flame-inferno {
+  --flame-core: #ffffff;
+  --flame-mid: #ffe14d;
+  --flame-edge: #ff3d00;
+  --flame-tail: #8a0030;
+  --flame-width: 26px;
+}
+
+/* Firestorm: wider, deeper orange wave */
+.flame-burst.flame-firestorm {
+  --flame-core: #ffe08a;
+  --flame-mid: #ff7a00;
+  --flame-edge: #e62200;
+  --flame-tail: #6e0b00;
+  --flame-width: 30px;
+}
+
+.flame-burst > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+/* ragged cone of fire, shot out of the nozzle */
+.flame-burst .flame-jet {
+  width: var(--len);
+  height: var(--flame-width);
+  margin-top: calc(var(--flame-width) / -2);
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--flame-core), var(--flame-mid) 30%, var(--flame-edge) 70%, transparent);
+  clip-path: polygon(0 42%, 28% 28%, 42% 34%, 62% 8%, 74% 24%, 92% 4%, 88% 32%, 100% 50%,
+                     86% 64%, 95% 94%, 72% 76%, 60% 94%, 44% 66%, 26% 72%, 0 58%);
+  animation: flameJet 0.32s ease-out forwards;
+}
+
+.flame-burst .flame-jet-core {
+  height: calc(var(--flame-width) * 0.45);
+  margin-top: calc(var(--flame-width) * -0.225);
+  background: linear-gradient(90deg, #ffffff, var(--flame-core) 45%, var(--flame-mid) 75%, transparent);
+  animation-duration: 0.26s;
+}
+
+.flame-burst .flame-muzzle {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, var(--flame-mid) 40%, transparent 72%);
+  box-shadow: 0 0 10px var(--flame-edge);
+  animation: flameMuzzle 0.25s ease-out forwards;
+}
+
+/* fire balls rolling towards the target, growing and cooling down */
+.flame-burst .flame-puff {
+  width: calc(var(--flame-width) * 0.7);
+  height: calc(var(--flame-width) * 0.7);
+  margin: calc(var(--flame-width) * -0.35) 0 0 calc(var(--flame-width) * -0.35);
+  border-radius: 48% 52% 45% 55%;
+  background: radial-gradient(circle, var(--flame-core) 0%, var(--flame-mid) 30%, var(--flame-edge) 55%, transparent 72%);
+  animation: flamePuff 0.34s ease-out forwards;
+}
+
+.flame-burst .flame-ember {
+  width: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--flame-core);
+  box-shadow: 0 0 4px 1px var(--flame-edge);
+  animation: flameEmber 0.38s ease-out forwards;
+}
+
+.flame-burst .flame-smoke {
+  left: var(--len);
+  width: var(--flame-width);
+  height: var(--flame-width);
+  margin: calc(var(--flame-width) / -2) 0 0 calc(var(--flame-width) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(40, 30, 30, 0.55) 0%, rgba(40, 30, 30, 0.25) 45%, transparent 70%);
+  animation: flameSmoke 0.4s ease-out 0.1s forwards;
+}
+
+/* the target catching fire */
+.flame-burst .flame-impact {
+  left: var(--len);
+  width: calc(var(--flame-width) * 1.4);
+  height: calc(var(--flame-width) * 1.4);
+  margin: calc(var(--flame-width) * -0.7) 0 0 calc(var(--flame-width) * -0.7);
+  background: radial-gradient(circle, var(--flame-core) 0%, var(--flame-mid) 28%, var(--flame-edge) 50%, var(--flame-tail) 62%, transparent 72%);
+  clip-path: polygon(50% 0, 62% 26%, 88% 14%, 78% 40%, 100% 52%, 76% 64%, 86% 90%, 60% 76%,
+                     48% 100%, 38% 74%, 12% 86%, 24% 62%, 0 48%, 26% 38%, 14% 12%, 40% 24%);
+  animation: flameImpact 0.32s ease-out 0.07s forwards;
+}
+
+@keyframes flameJet {
+  0%   { opacity: 0.9;  transform: scale(0.2, 0.5); }
+  30%  { opacity: 0.95; transform: scale(0.9, 1.1); }
+  50%  { transform: scale(1, 0.8)  skewX(6deg); }
+  70%  { opacity: 0.8;  transform: scale(1.04, 1.05) skewX(-6deg); }
+  100% { opacity: 0;    transform: scale(1.08, 0.5); }
+}
+
+@keyframes flameMuzzle {
+  0%   { opacity: 1; transform: scale(0.5); }
+  50%  { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(0.8); }
+}
+
+@keyframes flamePuff {
+  0%   { opacity: 0;    transform: translate(0, 0) scale(0.3) rotate(0deg); }
+  20%  { opacity: 1; }
+  70%  { opacity: 0.85; }
+  100% { opacity: 0;    transform: translate(calc(var(--len) * var(--reach)), var(--drift)) scale(1.5) rotate(140deg); }
+}
+
+@keyframes flameEmber {
+  0%   { opacity: 1; transform: translate(0, 0); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--len) * var(--reach)), var(--drift)) scale(0.5); }
+}
+
+@keyframes flameImpact {
+  0%   { opacity: 0;   transform: scale(0.3) rotate(0deg); }
+  30%  { opacity: 0.9; transform: scale(1)   rotate(18deg); }
+  100% { opacity: 0;   transform: scale(1.3) rotate(50deg); }
+}
+
+@keyframes flameSmoke {
+  0%   { opacity: 0;   transform: scale(0.5); }
+  35%  { opacity: 0.8; }
+  100% { opacity: 0;   transform: scale(1.7); }
+}
+
+/* ── LASER: PRECISION BEAM ─────────────────────────── */
+/* Built by createPrecisionBeam: origin on the nozzle, +X towards the target, --len = distance to it. */
+.precision-beam {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 53;
+}
+
+.precision-beam > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+.precision-beam .beam-glow {
+  width: var(--len);
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 6px;
+  background: linear-gradient(to bottom, transparent, #ff1020 30%, #ff4040 50%, #ff1020 70%, transparent);
+  box-shadow: 0 0 10px 2px rgba(255, 0, 30, 0.75);
+  animation: beamFire 0.45s ease-out forwards;
+}
+
+.precision-beam .beam-core {
+  width: var(--len);
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 4px 1px #ffb0b0, 0 0 8px 2px #ff2030;
+  animation: beamFire 0.38s ease-out forwards;
+}
+
+.precision-beam .beam-muzzle,
+.precision-beam .beam-flare {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #ff6060 30%, rgba(255, 0, 30, 0.7) 50%, transparent 72%);
+  animation: beamFlash 0.36s ease-out forwards;
+}
+
+.precision-beam .beam-flare {
+  left: var(--len);
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  animation-duration: 0.45s;
+}
+
+/* shock ring where the beam hits */
+.precision-beam .beam-ring {
+  left: var(--len);
+  width: 36px;
+  height: 36px;
+  margin: -20px 0 0 -20px;
+  border: 2px solid #ff3040;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #ff0020;
+  animation: beamRing 0.4s ease-out 0.05s forwards;
+}
+
+.precision-beam .beam-spark {
+  left: var(--len);
+  width: 9px;
+  height: 2px;
+  margin-top: -1px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #ff2030, #ffd0d0);
+  animation: beamSpark 0.4s ease-out forwards;
+}
+
+@keyframes beamFire {
+  0%   { opacity: 1; transform: scaleY(0.2); }
+  15%  { opacity: 1; transform: scaleY(1.5); }
+  35%  { opacity: 1; transform: scaleY(0.85); }
+  55%  { opacity: 1; transform: scaleY(1.1); }
+  100% { opacity: 0; transform: scaleY(0.1); }
+}
+
+@keyframes beamFlash {
+  0%   { opacity: 1; transform: scale(0.3); }
+  30%  { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 0; transform: scale(0.7); }
+}
+
+@keyframes beamRing {
+  0%   { opacity: 1; transform: scale(0.2); }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+@keyframes beamSpark {
+  0%   { opacity: 1; transform: rotate(var(--spark-rot)) translateX(4px); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--spark-rot)) translateX(var(--spark-reach)) scaleX(0.4); }
+}
+
+/* ── RAIL CANNON BEAM ──────────────────────────────── */
+/* Same parts as the Precision Beam (createRailBeam), thicker and recolored through these variables */
+.precision-beam.rail-beam {
+  --beam-main: #1e7bff;
+  --beam-light: #7cc4ff;
+  --beam-pale: #d8efff;
+}
+
+.precision-beam.rail-beam.rail-annihilator {
+  --beam-main: #9b1fff;
+  --beam-light: #cf7dff;
+  --beam-pale: #f3dcff;
+}
+
+.rail-beam .beam-glow {
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 9px;
+  background: linear-gradient(to bottom, transparent, var(--beam-main) 30%, var(--beam-light) 50%, var(--beam-main) 70%, transparent);
+  box-shadow: 0 0 12px 3px var(--beam-main);
+}
+
+.rail-beam .beam-core {
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  box-shadow: 0 0 5px 1px var(--beam-pale), 0 0 10px 3px var(--beam-main);
+}
+
+.rail-beam .beam-muzzle,
+.rail-beam .beam-flare {
+  background: radial-gradient(circle, #ffffff 0%, var(--beam-light) 30%, var(--beam-main) 50%, transparent 72%);
+}
+
+.rail-beam .beam-ring {
+  border-color: var(--beam-light);
+  box-shadow: 0 0 8px var(--beam-main);
+}
+
+.rail-beam .beam-spark {
+  background: linear-gradient(90deg, var(--beam-main), var(--beam-pale));
+}
+
+.precision-beam .rail-bolt {
+  position: absolute;
+  top: 0;
+  overflow: visible;
+  opacity: 0;
+  transform-origin: 0 0;
+  transform: rotate(var(--bolt-rot, 0deg));
+  filter: drop-shadow(0 0 2px var(--beam-light)) drop-shadow(0 0 4px var(--beam-main));
+  animation: railCrackle 0.34s linear forwards;
+}
+
+.rail-bolt polyline {
+  fill: none;
+  stroke: var(--beam-pale);
+  stroke-width: 1.6;
+  stroke-linejoin: bevel;
+}
+
+@keyframes railCrackle {
+  0%   { opacity: 1; }
+  25%  { opacity: 0.2; }
+  45%  { opacity: 1; }
+  65%  { opacity: 0.3; }
+  80%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ── TOXIC TOWER: GOO ──────────────────────────────── */
+/* Built by createToxicGoo: origin on the nozzle, +X towards the target, --len = distance to it.
+   The glob flies for 0.22s, then bursts into a puddle on the target. */
+.toxic-goo {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 52;
+}
+
+.toxic-goo > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 35% 30%, #f4ffb0 0%, #9be015 35%, #4a9d0f 75%, #2c6608 100%);
+}
+
+.toxic-goo .goo-blob {
+  --size: 14px;
+  --drift: 0px;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border-radius: 55% 50% 50% 45%;
+  box-shadow: 0 0 0 1px #1d4205, 0 0 6px rgba(155, 224, 21, 0.8);
+  animation: gooFly 0.22s linear forwards;
+}
+
+.toxic-goo .goo-spit {
+  width: 16px;
+  height: 14px;
+  margin: -7px 0 0 -6px;
+  border-radius: 40% 60% 60% 40%;
+  animation: gooSpit 0.2s ease-out forwards;
+}
+
+.toxic-goo .goo-splat {
+  left: var(--len);
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  clip-path: polygon(50% 4%, 61% 24%, 82% 12%, 78% 36%, 100% 46%, 80% 58%, 92% 82%, 66% 76%,
+                     56% 100%, 42% 78%, 18% 90%, 24% 64%, 0 54%, 20% 40%, 10% 16%, 36% 24%);
+  animation: gooSplat 0.5s ease-out 0.21s forwards;
+}
+
+.toxic-goo .goo-bit {
+  left: var(--len);
+  width: 5px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  animation: gooBit 0.35s ease-out 0.21s forwards;
+}
+
+/* the glob wobbles (stretch / squash) on the way */
+@keyframes gooFly {
+  0%   { opacity: 1; transform: translateX(0) scale(0.6, 0.6); }
+  25%  { opacity: 1; transform: translate(calc(var(--len) * 0.25), calc(var(--drift) * 0.5)) scale(1.5, 0.75); }
+  50%  { opacity: 1; transform: translate(calc(var(--len) * 0.5), var(--drift)) scale(1, 1.2); }
+  75%  { opacity: 1; transform: translate(calc(var(--len) * 0.75), calc(var(--drift) * 0.5)) scale(1.45, 0.8); }
+  99%  { opacity: 1; }
+  100% { opacity: 0; transform: translateX(var(--len)) scale(1.1, 1.1); }
+}
+
+@keyframes gooSpit {
+  0%   { opacity: 1; transform: scale(0.4); }
+  40%  { opacity: 1; transform: scale(1.2, 0.9); }
+  100% { opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes gooSplat {
+  0%   { opacity: 1;    transform: scale(0.3); }
+  25%  { opacity: 0.95; transform: scale(1.15); }
+  45%  { opacity: 0.9;  transform: scale(1); }
+  100% { opacity: 0;    transform: scale(1.1); }
+}
+
+@keyframes gooBit {
+  0%   { opacity: 1; transform: rotate(var(--bit-rot)) translateX(3px); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--bit-rot)) translateX(var(--bit-reach)) scale(0.5); }
+}
+
 /* ── PULSE SCANNER ─────────────────────────────────── */
 /* The scanner is two sprites: the base (pulse.png, the element's background) and the antenna
    (antenna.png, a .turret-overlay child centered on it, see addTurretOverlay). Only the antenna spins. */
@@ -1007,6 +1418,57 @@ body.game-paused .turretdrag.turret-spinning > .turret-overlay-spin {
     transparent 75%
   );
   animation: arrowBurst 0.25s ease-out forwards;
+  z-index: 50;
+}
+
+/* ── HAWKEYE ARROW ─────────────────────────────────── */
+/* The arrow is drawn pointing down: updatePendingMissiles rotates it from that orientation.
+   Dark outline + light glow keep it readable on both bright and dark maps. */
+.arrow-projectile.hawkeye-arrow {
+  position: absolute;
+  width: 14px;
+  height: 32px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 32'%3E%3Cg stroke='%23201004' stroke-width='1.2' stroke-linejoin='round'%3E%3Cpath fill='%23ff3b3b' d='M7 6 L12 1 L12 8 L7 12 L2 8 L2 1 Z'/%3E%3Cpath fill='%23ffd76a' d='M5.5 5 H8.5 V23 H5.5 Z'/%3E%3Cpath fill='%23ffffff' d='M7 31.2 L1.2 20.5 L7 23 L12.8 20.5 Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 0 2px #fff3b0) drop-shadow(0 0 4px #ffb000);
+  pointer-events: none;
+  z-index: 45;
+}
+
+/* speed trail behind the arrow */
+.arrow-projectile.hawkeye-arrow::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 70%;
+  width: 6px;
+  height: 26px;
+  background: linear-gradient(to top, rgba(255, 245, 190, 0.95), rgba(255, 176, 0, 0.6) 45%, transparent);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+  transform-origin: 50% 100%;
+  animation: arrowTrail 0.12s ease-out;
+}
+
+@keyframes arrowTrail {
+  from { transform: scaleY(0.2); }
+  to   { transform: scaleY(1); }
+}
+
+/* ── HAWKEYE ARROW IMPACT ──────────────────────────── */
+@keyframes hawkeyeBurst {
+  0%   { transform: translate(-50%, -50%) scale(0.4) rotate(0deg);  opacity: 1; }
+  60%  { opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(1.4) rotate(30deg); opacity: 0; }
+}
+
+.arrow-impact.hawkeye-impact {
+  position: absolute;
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle, #ffffff 0%, #ffe58a 30%, #ffa200 55%, transparent 75%);
+  clip-path: polygon(50% 0, 60% 36%, 85% 15%, 64% 40%, 100% 50%, 64% 60%, 85% 85%, 60% 64%,
+                     50% 100%, 40% 64%, 15% 85%, 36% 60%, 0 50%, 36% 40%, 15% 15%, 40% 36%);
+  animation: hawkeyeBurst 0.28s ease-out forwards;
   z-index: 50;
 }
 

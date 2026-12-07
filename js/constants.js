@@ -46,7 +46,7 @@ const BURN_WEAK_HP_PCT = 10;
 // Toxic branches: Corrosive poison damage multiplier (base at level 5, plus per level above it); Contamination spread radius
 const CORROSIVE_POISON_BASE_MULT = 2;
 const CORROSIVE_POISON_PER_LEVEL = 0.75;
-const TOXIC_SPREAD_RADIUS_TILES = 3;
+const TOXIC_SPREAD_RADIUS_TILES = 5;
 // Storm Cannon - Chaotic Tempest branch: damage bonus (1 = +100%) applied when the branch is picked
 const STORM_TEMPEST_DAMAGE_BONUS = 30;
 // Missile Turret: ammo cost and reload time (ticks) of a bought missile
